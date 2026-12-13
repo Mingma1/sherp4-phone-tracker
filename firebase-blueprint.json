@@ -6,7 +6,7 @@
       "type": "object",
       "properties": {
         "id": { "type": "string", "description": "Auto-generated ID" },
-        "createdAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "integer", "description": "Unix timestamp in milliseconds" },
         "model": { "type": "string" },
         "imei": { "type": "string" },
         "serialNumber": { "type": "string" },
@@ -30,7 +30,8 @@
         },
         "imageUrl": { "type": "string" },
         "reportUrl": { "type": "string" },
-        "remarks": { "type": "string" }
+        "remarks": { "type": "string" },
+        "diagnosticInfo": { "type": "object", "description": "Raw key/value data parsed from 3uTools" }
       },
       "required": ["model", "imei", "buyPrice", "status"]
     },

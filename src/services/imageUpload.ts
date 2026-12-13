@@ -1,48 +1,54 @@
-import type { UploadTask, UploadTaskSnapshot } from 'firebase/storage';
-import { getDownloadURL, ref, storage, uploadBytesResumable } from './firebase';
-
+const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
+const UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
 const UPLOAD_TIMEOUT_MS = 45_000;
-
-function withTimeout<T>(operation: Promise<T>, errorMessage: string, onTimeout?: () => void): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timeoutId = window.setTimeout(() => {
-      onTimeout?.();
-      reject(new Error(errorMessage));
-    }, UPLOAD_TIMEOUT_MS);
-
-    operation.then(
-      (result) => {
-        window.clearTimeout(timeoutId);
-        resolve(result);
-      },
-      (error: unknown) => {
-        window.clearTimeout(timeoutId);
-        reject(error);
-      }
-    );
-  });
-}
-
-function waitForUploadTask(uploadTask: UploadTask): Promise<UploadTaskSnapshot> {
-  return new Promise((resolve, reject) => {
-    uploadTask.on('state_changed', undefined, reject, () => resolve(uploadTask.snapshot));
-  });
-}
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 export async function uploadPhoneImage(file: File): Promise<string> {
-  const storageRef = ref(storage, `inventory/${Date.now()}_phone_${file.name}`);
-  const uploadTask = uploadBytesResumable(storageRef, file, {
-    contentType: file.type || 'image/jpeg',
-  });
+  if (!CLOUD_NAME || !UPLOAD_PRESET) {
+    throw new Error(
+      'Cloudinary is not configured. Set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET.'
+    );
+  }
 
-  const snapshot = await withTimeout(
-    waitForUploadTask(uploadTask),
-    'The photo upload timed out after 45 seconds. Check your connection and try again.',
-    () => uploadTask.cancel()
-  );
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose an image file.');
+  }
 
-  return withTimeout(
-    getDownloadURL(snapshot.ref),
-    'Photo upload finished, but getting its link timed out. Please try again.'
-  );
+  if (file.size > MAX_FILE_SIZE) {
+    throw new Error('That image is larger than 10 MB. Please choose a smaller photo.');
+  }
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('upload_preset', UPLOAD_PRESET);
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(
+      `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
+      {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal,
+      }
+    );
+
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error?.message || 'Failed to upload image to Cloudinary');
+    }
+
+    const data = await response.json();
+    return data.secure_url;
+  } catch (error: any) {
+    clearTimeout(timeoutId);
+    if (error.name === 'AbortError') {
+      throw new Error('The photo upload timed out after 45 seconds. Check your connection and try again.');
+    }
+    throw new Error(error.message || 'An error occurred during photo upload.');
+  }
 }

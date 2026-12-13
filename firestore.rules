@@ -34,6 +34,7 @@ service cloud.firestore {
     
     function isValidPhone(data) {
       return data.keys().hasAll(['model', 'imei', 'buyPrice', 'status', 'createdAt']) &&
+             data.keys().hasOnly(['model', 'imei', 'buyPrice', 'status', 'createdAt', 'serialNumber', 'storageCapacity', 'color', 'batteryHealth', 'buyDate', 'buyLocation', 'sellerName', 'sellerNumber', 'sellPrice', 'sellLocation', 'buyerName', 'buyerNumber', 'remarks', 'imageUrl', 'reportUrl', 'diagnosticInfo', 'sellDate']) &&
              data.model is string && data.model.size() <= 100 &&
              data.imei is string && data.imei.size() <= 20 &&
              data.buyPrice is number && data.buyPrice >= 0 &&
@@ -52,14 +53,18 @@ service cloud.firestore {
              (!('buyerNumber' in data) || (data.buyerNumber is string && data.buyerNumber.size() <= 30)) &&
              (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 5000)) &&
              (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
-             (!('reportUrl' in data) || (data.reportUrl is string && data.reportUrl.size() <= 1000));
+             (!('reportUrl' in data) || (data.reportUrl is string && data.reportUrl.size() <= 1000)) &&
+             (!('diagnosticInfo' in data) || data.diagnosticInfo is map);
     }
 
     function isValidExpense(data) {
       return data.keys().hasAll(['phoneId', 'amount', 'category', 'date']) &&
+             data.keys().hasOnly(['phoneId', 'amount', 'category', 'date', 'description']) &&
              data.phoneId is string &&
              data.amount is number && data.amount >= 0 &&
              data.category in ['Repair', 'Misc'] &&
+             data.date is string &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
              exists(/databases/$(database)/documents/phones/$(data.phoneId));
     }
 
@@ -94,10 +99,11 @@ service cloud.firestore {
                           'model', 'serialNumber', 'storageCapacity', 'color', 
                           'batteryHealth', 'buyDate', 'buyLocation',
                           'sellerName', 'sellerNumber', 'physicalCondition', 'remarks',
-                          'imageUrl', 'reportUrl', 'status'
+                          'imageUrl', 'reportUrl', 'status', 'diagnosticInfo'
                         ]) ||
                         // Action: Sell
-                        (incoming().status == 'Sold' && 
+                        (incoming().status == 'Sold' &&
+                         'sellPrice' in incoming() &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'status', 'sellPrice', 'sellDate', 'sellLocation', 'buyerName', 'buyerNumber'
                          ]))

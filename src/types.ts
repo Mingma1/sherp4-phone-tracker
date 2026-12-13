@@ -39,10 +39,3 @@ export interface Expense {
   date: string;
 }
 
-export interface InventoryStats {
-  totalProfit: number;
-  totalInStock: number;
-  capitalInvested: number;
-  soldCount: number;
-  profitMargin: number;
-}

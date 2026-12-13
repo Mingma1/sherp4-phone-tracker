@@ -81,13 +81,21 @@ export default function AddPhoneModal({ isOpen, onClose, onSave }: AddPhoneModal
       toast.error('Please fill in the Buy Price');
       return;
     }
-     const finalData = {
-       ...formData,
-       imageUrl: formData.imageUrl,
-       model: formData.model || 'Unknown Device',
-       imei: formData.imei || `TEMP-${Math.floor(100000 + Math.random() * 900000)}`,
-       status: formData.status || 'In Stock'
-     };
+    const finalData = {
+      ...formData,
+      imageUrl: formData.imageUrl,
+      model: formData.model || 'Unknown Device',
+      imei: formData.imei || `TEMP-${Math.floor(100000 + Math.random() * 900000)}`,
+      status: formData.status || 'In Stock'
+    };
+    
+    // Firebase throws an error if any field is undefined.
+    Object.keys(finalData).forEach(key => {
+      if (finalData[key as keyof typeof finalData] === undefined) {
+        delete finalData[key as keyof typeof finalData];
+      }
+    });
+
     onSave(finalData as Omit<Phone, 'id' | 'createdAt'>);
     onClose();
   };
@@ -200,7 +208,7 @@ export default function AddPhoneModal({ isOpen, onClose, onSave }: AddPhoneModal
                   <Field label="IMEI" value={formData.imei} onChange={v => setFormData(p => ({ ...p, imei: v }))} placeholder="15 Digit Number" />
                   <Field label="Serial No" value={formData.serialNumber} onChange={v => setFormData(p => ({ ...p, serialNumber: v }))} />
                   <Field label="Storage" value={formData.storageCapacity} onChange={v => setFormData(p => ({ ...p, storageCapacity: v }))} placeholder="e.g. 256GB" />
-                  <Field label="Battery Health" value={formData.batteryHealth?.toString()} onChange={v => setFormData(p => ({ ...p, batteryHealth: parseInt(v) }))} type="number" />
+                  <Field label="Battery Health" value={formData.batteryHealth?.toString()} onChange={v => setFormData(p => ({ ...p, batteryHealth: v ? parseInt(v) : undefined }))} type="number" />
                   <Field label="Color" value={formData.color} onChange={v => setFormData(p => ({ ...p, color: v }))} />
                 </div>
               </div>
@@ -211,7 +219,7 @@ export default function AddPhoneModal({ isOpen, onClose, onSave }: AddPhoneModal
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8">
               <InputGroup label="Purchase Details">
                 <div className="grid grid-cols-2 gap-4">
-                   <Field label="Buy Price" value={formData.buyPrice?.toString()} onChange={v => setFormData(p => ({ ...p, buyPrice: parseFloat(v) }))} type="number" />
+                   <Field label="Buy Price" value={formData.buyPrice?.toString()} onChange={v => setFormData(p => ({ ...p, buyPrice: v ? parseFloat(v) : undefined }))} type="number" />
                   <Field label="Buy Date" value={formData.buyDate} onChange={v => setFormData(p => ({ ...p, buyDate: v }))} type="date" />
                 </div>
                 <div className="mt-4 space-y-4">
@@ -263,7 +271,7 @@ export default function AddPhoneModal({ isOpen, onClose, onSave }: AddPhoneModal
 
               <InputGroup label="Optional: Pre-sale Pricing">
                 <div className="grid grid-cols-2 gap-4">
-                  <Field label="Expected Sell Price" value={formData.sellPrice?.toString()} onChange={v => setFormData(p => ({ ...p, sellPrice: parseFloat(v) }))} type="number" />
+                  <Field label="Expected Sell Price" value={formData.sellPrice?.toString()} onChange={v => setFormData(p => ({ ...p, sellPrice: v ? parseFloat(v) : undefined }))} type="number" />
                   <Field label="Location (Preferred)" value={formData.sellLocation} onChange={v => setFormData(p => ({ ...p, sellLocation: v }))} icon={<Tag className="w-4 h-4" />} />
                 </div>
               </InputGroup>

@@ -7,26 +7,19 @@ import React, { useState, useMemo } from 'react';
 import {
   Search,
   Plus,
-  TrendingUp,
   History,
   Settings,
   Package,
-  ArrowUpRight,
   LogOut,
-  Lock,
-  Database,
-  Percent,
-  BarChart3
+  Database
 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { Toaster, toast } from 'react-hot-toast';
-import type { Phone, InventoryStats, Expense } from './types';
+import type { Phone, Expense } from './types';
 import AddPhoneModal from './components/AddPhoneModal';
 import PhoneDetailModal from './components/PhoneDetailModal';
-import SakuraPetals from './components/SakuraPetals';
 import PhoneCard from './components/PhoneCard';
 import NavButton from './components/NavButton';
-import ProfitChart from './components/ProfitChart';
 import ConfirmModal from './components/ConfirmModal';
 import { useAuth } from './hooks/useAuth';
 import { useFirebaseData } from './hooks/useFirebaseData';
@@ -41,15 +34,13 @@ import {
   signOut
 } from './services/firebase';
 
-console.log('App initialization started...');
-
 export default function App() {
   const { currentUser, loading: authLoading } = useAuth();
   const { phones, expenses, loading: dataLoading } = useFirebaseData(currentUser);
   
   const loading = authLoading || dataLoading;
 
-  const [activeTab, setActiveTab] = useState<'inventory' | 'stats' | 'history' | 'settings'>('inventory');
+  const [activeTab, setActiveTab] = useState<'inventory' | 'history' | 'settings'>('inventory');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('All');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -90,6 +81,7 @@ export default function App() {
       setSelectedPhone(null);
     } catch (err) {
       console.error('Error updating phone:', err);
+      toast.error('Failed to update phone. Check permissions or data format.');
     }
   };
 
@@ -113,61 +105,46 @@ export default function App() {
     return map;
   }, [expenses]);
 
-  const stats = useMemo(() => {
-    let totalProfit = 0;
-    let totalInStock = 0;
-    let capitalInvested = 0;
-    let soldCount = 0;
-    let totalInvestmentAll = 0; // For profit margin
+  const counts = useMemo(() => {
+    let inStock = 0;
+    let sold = 0;
 
     phones.forEach((p) => {
       if (!p) return;
-      const isActiveStock = p.status === 'In Stock' || p.status === 'Personal Use' || p.status === 'On Sale';
-      const phoneExpenses = (expensesByPhoneId[p.id] || []).reduce((sum, e) => sum + (e.amount || 0), 0);
-      
-      const investment = (p.buyPrice || 0) + phoneExpenses;
-      totalInvestmentAll += investment;
-
-      if (p.status === 'Sold') {
-        soldCount++;
-        totalProfit += ((p.sellPrice || 0) - (p.buyPrice || 0) - phoneExpenses);
-      }
-      
-      if (isActiveStock) {
-        totalInStock++;
-        capitalInvested += investment;
-      }
+      if (p.status === 'In Stock' || p.status === 'Personal Use' || p.status === 'On Sale') inStock++;
+      if (p.status === 'Sold') sold++;
     });
 
-    const profitMargin = totalInvestmentAll > 0 ? (totalProfit / totalInvestmentAll) * 100 : 0;
-
-    return {
-      totalProfit,
-      totalInStock,
-      capitalInvested,
-      soldCount,
-      profitMargin
-    } as InventoryStats;
-  }, [phones, expensesByPhoneId]);
+    return { inStock, sold };
+  }, [phones]);
 
   const filteredPhones = useMemo(() => {
-    return phones.filter(p => {
-      const modelMatch = p.model ? p.model.toLowerCase().includes(searchQuery.toLowerCase()) : false;
-      const imeiMatch = p.imei ? p.imei.includes(searchQuery) : false;
-      const matchesSearch = modelMatch || imeiMatch;
+    const query = searchQuery.trim();
+    const lowerQuery = query.toLowerCase();
+
+    return phones.filter((p) => {
+      const modelMatch = p.model ? p.model.toLowerCase().includes(lowerQuery) : false;
+      const imeiMatch = p.imei ? p.imei.includes(query) : false;
+      const matchesSearch = !query || modelMatch || imeiMatch;
+
+      if (activeTab !== 'inventory') return matchesSearch;
       if (filterStatus === 'All') return matchesSearch;
-      if (filterStatus === 'In Stock') return matchesSearch && (p.status === 'In Stock' || p.status === 'Personal Use' || p.status === 'On Sale');
+      if (filterStatus === 'In Stock') {
+        return matchesSearch && (p.status === 'In Stock' || p.status === 'Personal Use' || p.status === 'On Sale');
+      }
       return matchesSearch && p.status === filterStatus;
     });
-  }, [phones, searchQuery, filterStatus]);
+  }, [phones, searchQuery, filterStatus, activeTab]);
 
   // 2. Strict Google Cloud Authentication Screen
   if (!authLoading && !currentUser) {
     return (
       <div className="relative min-h-screen bg-black flex flex-col items-center justify-center p-8 text-center text-white overflow-hidden">
-        <SakuraPetals count={16} />
+        <Toaster position="top-center" toastOptions={{ 
+          style: { background: '#111', color: '#fff', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem' }
+        }} />
         <div className="relative z-10 flex flex-col items-center">
-          <img src="/logo.jpeg" alt="SHERP4 Logo" className="w-16 h-16 rounded-2xl mb-6 object-cover shadow-lg shadow-white/5" />
+          <img src="/icons/icon-192.png" alt="SHERP4 Logo" className="w-16 h-16 rounded-2xl mb-6 object-cover shadow-lg shadow-white/5" />
           <h2 className="text-2xl font-black mb-2 tracking-tighter">Private Cloud Inventory</h2>
           <p className="text-white/40 text-sm mb-12 max-w-[280px] leading-relaxed">
             Access is restricted to verified Google Cloud accounts only.
@@ -205,7 +182,6 @@ export default function App() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#050505] flex flex-col items-center justify-center relative overflow-hidden">
-        <SakuraPetals count={25} />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-red-900/10 via-black to-black opacity-60" />
         <div className="relative z-10 flex flex-col items-center gap-6">
           <div className="relative w-16 h-16 flex items-center justify-center">
@@ -214,7 +190,7 @@ export default function App() {
             <div className="w-2 h-2 bg-amber-500 rounded-full animate-pulse" />
           </div>
           <div className="text-center space-y-2 flex flex-col items-center">
-            <img src="/logo.jpeg" alt="SHERP4 Logo" className="w-12 h-12 rounded-xl object-cover mb-2" />
+            <img src="/icons/icon-192.png" alt="SHERP4 Logo" className="w-12 h-12 rounded-xl object-cover mb-2" />
             <h2 className="text-xl font-serif text-white/90 tracking-widest">SHERP4</h2>
             <p className="text-red-500/70 font-bold tracking-[0.3em] text-[10px] uppercase">Initializing System</p>
           </div>
@@ -234,18 +210,15 @@ export default function App() {
       <Toaster position="top-center" toastOptions={{ 
         style: { background: '#111', color: '#fff', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem' }
       }} />
-      <div className="fixed inset-0 pointer-events-none z-0">
-        <SakuraPetals count={15} />
-      </div>
 
       <div className="h-6 relative z-10" />
 
-      <header className="px-4 sm:px-6 pt-6 pb-4 sticky top-0 bg-black/80 backdrop-blur-xl z-50 border-b border-white/5">
+      <header className="px-4 sm:px-6 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-4 sticky top-0 bg-black/80 backdrop-blur-xl z-50 border-b border-white/5">
         <div className="max-w-5xl mx-auto">
           <div className="flex justify-between items-center">
             <div className="flex items-baseline gap-2">
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-3 font-display">
-                <img src="/logo.jpeg" alt="SHERP4 Logo" className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl object-cover" />
+                <img src="/icons/icon-192.png" alt="SHERP4 Logo" className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl object-cover" />
                 SHERP4
                 <span className="text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-md tracking-widest uppercase">
                   Solo Level • S-Rank
@@ -258,7 +231,7 @@ export default function App() {
                   await signOut();
                 }}
                 className="p-2.5 bg-white/5 rounded-xl border border-white/10 text-white/40 hover:text-red-400 hover:border-red-500/20 hover:bg-red-500/10 transition-all cursor-pointer"
-                title="Lock Session"
+                title="Sign out"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -272,7 +245,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="mt-4 relative group">
+          <div className={`mt-4 relative group ${activeTab === 'settings' ? 'hidden' : ''}`}>
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20 group-focus-within:text-emerald-500 transition-colors" />
             <input 
               id="searchQuery"
@@ -285,21 +258,23 @@ export default function App() {
             />
           </div>
           
-          <div className="flex gap-2 mt-4 overflow-x-auto scrollbar-hide pb-2">
-            {['All', 'In Stock', 'Sold'].map(status => (
-              <button
-                key={status}
-                onClick={() => setFilterStatus(status)}
-                className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider whitespace-nowrap transition-all ${
-                  filterStatus === status
-                    ? 'bg-emerald-500 text-black shadow-lg shadow-emerald-500/20'
-                    : 'bg-white/5 text-white/50 hover:bg-white/10 border border-white/10'
-                }`}
-              >
-                {status}
-              </button>
-            ))}
-          </div>
+          {activeTab === 'inventory' && (
+            <div className="flex gap-2 mt-4 overflow-x-auto scrollbar-hide pb-2">
+              {['All', 'In Stock', 'Sold'].map(status => (
+                <button
+                  key={status}
+                  onClick={() => setFilterStatus(status)}
+                  className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider whitespace-nowrap transition-all ${
+                    filterStatus === status
+                      ? 'bg-emerald-500 text-black shadow-lg shadow-emerald-500/20'
+                      : 'bg-white/5 text-white/50 hover:bg-white/10 border border-white/10'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </header>
 
@@ -312,7 +287,7 @@ export default function App() {
                 Active Stock
               </h2>
               <span className="text-sm font-mono bg-emerald-500/10 text-emerald-400 px-3 py-1 rounded-full border border-emerald-500/20">
-                {stats.totalInStock} Items
+                {counts.inStock} Items
               </span>
             </div>
 
@@ -336,7 +311,7 @@ export default function App() {
                 Sale History
               </h2>
               <span className="text-sm font-mono bg-blue-500/10 text-blue-400 px-3 py-1 rounded-full border border-blue-500/20">
-                {stats.soldCount} Items
+                {counts.sold} Items
               </span>
             </div>
 
@@ -345,53 +320,13 @@ export default function App() {
                 {filteredPhones
                   .filter(p => p.status === 'Sold')
                   .map((phone) => (
-                    <PhoneCard key={phone.id} phone={phone} expenses={expensesByPhoneId[phone.id] || []} onClick={() => setSelectedPhone(phone)} />
+                    <PhoneCard key={phone.id} phone={phone} expenses={expensesByPhoneId[phone.id] || []} onClick={() => setSelectedPhone(phone)} mode="sold" />
                   ))}
               </AnimatePresence>
             </div>
           </div>
         )}
 
-        {activeTab === 'stats' && (
-          <div className="mt-8 space-y-8">
-            <h2 className="text-lg font-bold uppercase tracking-wider text-white/60 px-2 flex items-center gap-2">
-              <BarChart3 className="w-5 h-5 text-emerald-500" />
-              Financials
-            </h2>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="bg-white/5 border border-white/10 p-6 rounded-[2.5rem] flex flex-col gap-2">
-                <p className="text-[11px] uppercase text-white/40 font-black tracking-widest">Total Profit</p>
-                <div className="flex items-center gap-1 text-emerald-400">
-                  <ArrowUpRight className="w-5 h-5" />
-                  <p className="text-2xl font-black font-mono tracking-tighter">रु {stats.totalProfit.toLocaleString()}</p>
-                </div>
-              </div>
-              <div className="bg-white/5 border border-white/10 p-6 rounded-[2.5rem] flex flex-col gap-2">
-                <p className="text-[11px] uppercase text-white/40 font-black tracking-widest">Profit Margin</p>
-                <div className="flex items-center gap-1 text-emerald-400">
-                  <Percent className="w-5 h-5" />
-                  <p className="text-2xl font-black font-mono tracking-tighter">{stats.profitMargin.toFixed(1)}%</p>
-                </div>
-              </div>
-              <div className="bg-white/5 border border-white/10 p-6 rounded-[2.5rem] flex flex-col gap-2">
-                <p className="text-[11px] uppercase text-white/40 font-black tracking-widest">In Stock</p>
-                <p className="text-3xl font-black font-mono">{stats.totalInStock}</p>
-              </div>
-              <div className="bg-white/5 border border-white/10 p-6 rounded-[2.5rem] flex flex-col gap-2">
-                <p className="text-[11px] uppercase text-white/40 font-black tracking-widest">Sold</p>
-                <p className="text-3xl font-black font-mono">{stats.soldCount}</p>
-              </div>
-            </div>
-
-            <div className="bg-emerald-500 p-8 rounded-[3rem] text-black shadow-2xl shadow-emerald-500/20">
-              <p className="text-xs uppercase font-black tracking-widest mb-2 opacity-60">Capital Invested</p>
-              <p className="text-4xl font-black font-mono tracking-tighter">रु {stats.capitalInvested.toLocaleString()}</p>
-            </div>
-
-            <ProfitChart phones={phones} expenses={expenses} />
-          </div>
-        )}
         {activeTab === 'settings' && (
           <div className="mt-8 space-y-8 max-w-xl mx-auto">
             <h2 className="text-lg font-bold uppercase tracking-wider text-white/60 px-2">System Configuration</h2>
@@ -453,21 +388,10 @@ export default function App() {
                     onClick={() => setLogoutConfirmOpen(true)}
                     className="text-[10px] font-black uppercase text-red-500/60 hover:text-red-500 transition-colors cursor-pointer"
                   >
-                    Cloud Logout
+                    Sign out
                   </button>
                 </div>
               )}
-
-              <div>
-                <button 
-                  onClick={async () => {
-                    await signOut();
-                  }}
-                  className="w-full py-4 bg-red-500/20 hover:bg-red-500 text-red-400 hover:text-white font-black uppercase text-xs tracking-widest rounded-2xl transition-all cursor-pointer border border-red-500/30 flex items-center justify-center gap-2 shadow-xl"
-                >
-                  <LogOut className="w-4 h-4" /> Lock Application Screen
-                </button>
-              </div>
             </div>
           </div>
         )}
@@ -503,19 +427,13 @@ export default function App() {
         onCancel={() => setLogoutConfirmOpen(false)}
       />
 
-      <nav className="fixed bottom-0 left-0 right-0 bg-black/90 backdrop-blur-xl border-t border-white/5 px-6 pt-3 pb-6 z-[60]">
-        <div className="flex justify-between items-center max-w-md mx-auto">
+      <nav className="fixed bottom-0 left-0 right-0 bg-black/90 backdrop-blur-xl border-t border-white/5 px-6 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] z-[60]">
+        <div className="flex justify-around items-center max-w-sm mx-auto">
           <NavButton 
             active={activeTab === 'inventory'} 
             onClick={() => setActiveTab('inventory')}
             icon={<Package className="w-5 h-5" />}
             label="Stock"
-          />
-          <NavButton 
-            active={activeTab === 'stats'} 
-            onClick={() => setActiveTab('stats')}
-            icon={<TrendingUp className="w-5 h-5" />}
-            label="Stats"
           />
           <NavButton 
             active={activeTab === 'history'} 
@@ -527,7 +445,7 @@ export default function App() {
             active={activeTab === 'settings'} 
             onClick={() => setActiveTab('settings')}
             icon={<Settings className="w-5 h-5" />}
-            label="Set"
+            label="Settings"
           />
         </div>
       </nav>

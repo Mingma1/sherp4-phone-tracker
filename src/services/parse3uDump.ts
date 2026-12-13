@@ -92,7 +92,7 @@ export function parse3uDump(text: string): ParsedDiagnosticResult {
     if (!isNaN(parsed)) batteryHealth = parsed;
   }
 
-  let color = info['DeviceColor'] || info['DeviceEnclosureColor'];
+  let color = info['DeviceEnclosureColor'] || info['DeviceHousingColor'] || info['DeviceColor'];
   if (color === '1') color = 'Dark/Black';
   if (color === '2') color = 'Silver/White';
   if (color === '3') color = 'Gold';

@@ -129,7 +129,15 @@ export default function PhoneDetailModal({
   };
 
   const handleUpdate = () => {
-    const { buyPrice, ...rest } = editData;
+    const { buyPrice, id, createdAt, ...rest } = editData as any;
+
+    // Firebase throws an error if any field is undefined.
+    Object.keys(rest).forEach(key => {
+      if (rest[key as keyof typeof rest] === undefined) {
+        delete rest[key as keyof typeof rest];
+      }
+    });
+
     onUpdate(phone.id, rest);
     setIsEditing(false);
   };
@@ -140,7 +148,6 @@ export default function PhoneDetailModal({
       return;
     }
     onUpdate(phone.id, {
-      ...phone,
       sellPrice: parseFloat(sellData.sellPrice),
       sellDate: sellData.sellDate,
       sellLocation: sellData.sellLocation,
@@ -251,7 +258,7 @@ export default function PhoneDetailModal({
                 <EditField label="IMEI" value={editData.imei || ''} onChange={v => setEditData(p => ({ ...p, imei: v }))} />
                 <EditField label="Storage" value={editData.storageCapacity || ''} onChange={v => setEditData(p => ({ ...p, storageCapacity: v }))} />
                 <EditField label="Color" value={editData.color || ''} onChange={v => setEditData(p => ({ ...p, color: v }))} />
-                <EditField label="Battery %" type="number" value={editData.batteryHealth?.toString() || ''} onChange={v => setEditData(p => ({ ...p, batteryHealth: parseInt(v) }))} />
+                <EditField label="Battery %" type="number" value={editData.batteryHealth?.toString() || ''} onChange={v => setEditData(p => ({ ...p, batteryHealth: v ? parseInt(v) : undefined }))} />
               </div>
               <EditField label="Buy Location" value={editData.buyLocation || ''} onChange={v => setEditData(p => ({ ...p, buyLocation: v }))} />
               <EditField label="Seller Name" value={editData.sellerName || ''} onChange={v => setEditData(p => ({ ...p, sellerName: v }))} />
@@ -262,7 +269,7 @@ export default function PhoneDetailModal({
                 <div className="space-y-3 pt-4 border-t border-white/5">
                   <h4 className="text-xs font-bold uppercase tracking-wide text-blue-400">Sale Information</h4>
                   <div className="grid grid-cols-2 gap-3">
-                    <EditField label="Sold Price" type="number" value={editData.sellPrice?.toString() || ''} onChange={v => setEditData(p => ({ ...p, sellPrice: parseFloat(v) }))} />
+                    <EditField label="Sold Price" type="number" value={editData.sellPrice?.toString() || ''} onChange={v => setEditData(p => ({ ...p, sellPrice: v ? parseFloat(v) : undefined }))} />
                     <EditField label="Sold Date" type="date" value={editData.sellDate || ''} onChange={v => setEditData(p => ({ ...p, sellDate: v }))} />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
