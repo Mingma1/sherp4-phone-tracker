@@ -1,6 +1,8 @@
 import React from 'react';
 import { Smartphone } from 'lucide-react';
 import { motion } from 'motion/react';
+import { cloudinaryImage } from '../lib/cloudinary';
+import { formatNPR, netProfit as calcNetProfit, totalCost as calcTotalCost } from '../lib/money';
 import type { Phone, Expense } from '../types';
 
 interface PhoneCardProps {
@@ -12,11 +14,9 @@ interface PhoneCardProps {
 }
 
 export default function PhoneCard({ phone, expenses, onClick, mode = 'stock' }: PhoneCardProps) {
-  const buyPrice = phone.buyPrice || 0;
-  const totalExpenses = expenses.reduce((sum, e) => sum + (e.amount || 0), 0);
-  const totalCost = buyPrice + totalExpenses;
+  const totalCost = calcTotalCost(phone, expenses);
   const sellPrice = phone.sellPrice || 0;
-  const netProfit = sellPrice - totalCost;
+  const netProfit = calcNetProfit(phone, expenses);
 
   return (
     <motion.div
@@ -31,7 +31,7 @@ export default function PhoneCard({ phone, expenses, onClick, mode = 'stock' }: 
       <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 overflow-hidden bg-white/5">
         {phone.imageUrl ? (
           <img
-            src={phone.imageUrl}
+            src={cloudinaryImage(phone.imageUrl, 200)}
             alt={phone.model}
             className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
             referrerPolicy="no-referrer"
@@ -75,20 +75,20 @@ export default function PhoneCard({ phone, expenses, onClick, mode = 'stock' }: 
           <div className="flex items-end justify-between gap-2 mt-1">
             <div className="min-w-0">
               <p className={`font-mono font-black text-sm ${netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                रु {netProfit.toLocaleString()}
+                {formatNPR(netProfit)}
               </p>
               <p className="text-[8px] uppercase font-bold text-white/30 leading-none">Net profit</p>
             </div>
             <div className="text-right shrink-0">
               <p className="text-[10px] font-mono text-white/60 font-bold leading-tight">
-                रु {sellPrice.toLocaleString()}
+                {formatNPR(sellPrice)}
               </p>
               <p className="text-[8px] uppercase font-bold text-white/30 leading-none">Sold</p>
             </div>
           </div>
         ) : (
           <div className="flex items-center justify-between mt-1">
-            <p className="font-mono text-emerald-400 font-black text-sm">रु {totalCost.toLocaleString()}</p>
+            <p className="font-mono text-emerald-400 font-black text-sm">{formatNPR(totalCost)}</p>
             <span className="text-[9px] font-mono text-white/40 font-bold">
               {phone.batteryHealth ? `${phone.batteryHealth}%` : ''}
             </span>

@@ -27,3 +27,6 @@
 - [ ] DENY: Update phone fields by non-owner.
 - [ ] ALLOW: Owner creates phone with valid data.
 - [ ] ALLOW: Owner updates phone status to Sold with sellPrice.
+- [ ] ALLOW: Owner reverts a Sold phone back to In Stock.
+- [ ] DENY: Backup import with an expense referencing a missing phoneId.
+- [ ] DENY: Backup import with a Sold phone missing sellPrice/sellDate.

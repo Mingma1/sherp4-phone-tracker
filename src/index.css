@@ -77,3 +77,35 @@ select option {
   background: #111111;
   color: #ffffff;
 }
+
+/* ─── Printable receipt ─── */
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #receipt-print,
+  #receipt-print * {
+    visibility: visible;
+  }
+  #receipt-print {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-width: 100%;
+    padding: 28px;
+    border-radius: 0;
+    box-shadow: none;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  #receipt-print * {
+    color: #000000 !important;
+    border-color: #d4d4d4 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

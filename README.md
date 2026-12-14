@@ -86,4 +86,14 @@ npm run deploy
 - Phones are stored in the `phones` collection.
 - Per-device expenses are stored in `expenses`.
 - `createdAt` is a millisecond timestamp.
-- The JSON backup button in Settings downloads `phones` and `expenses`; restore/import is not implemented yet.
+- The JSON backup button in Settings downloads `phones` and `expenses`. Use the
+  Restore From Backup button to import a backup; records are validated against
+  the same invariants Firestore rules enforce, and original document IDs are
+  preserved so expense links stay intact.
+
+## PWA
+
+The app is a progressive web app. Vite (`vite-plugin-pwa`) generates a service
+worker (`sw.js`) on every production build, caches static assets, and prompts
+users to reload when a new version is deployed. Install it from the browser to
+run standalone.

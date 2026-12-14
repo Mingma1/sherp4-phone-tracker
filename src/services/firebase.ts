@@ -8,14 +8,20 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   collection,
   addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   doc,
   onSnapshot,
   query,
   orderBy,
+  writeBatch,
+  deleteField,
 } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -29,7 +35,22 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+
+// Persist Firestore data on the device so the inventory opens instantly and
+// remains readable offline. If the browser blocks IndexedDB (private mode,
+// storage pressure), fall back to the in-memory cache instead of crashing.
+let db;
+try {
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager(),
+    }),
+  });
+} catch (error) {
+  console.warn('Persistent Firestore cache unavailable, using memory cache.', error);
+  db = getFirestore(app);
+}
+
 const googleProvider = new GoogleAuthProvider();
 
 const signIn = () => signInWithPopup(auth, googleProvider);
@@ -59,11 +80,14 @@ export {
   type User,
   collection,
   addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   doc,
   onSnapshot,
   query,
   orderBy,
+  writeBatch,
+  deleteField,
   handleFirestoreError,
 };

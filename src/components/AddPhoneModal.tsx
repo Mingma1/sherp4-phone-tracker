@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   ChevronRight,
@@ -19,24 +19,52 @@ import { parse3uDump } from '../services/parse3uDump';
 import { motion, AnimatePresence } from 'motion/react';
 import { Phone } from '../types';
 import { uploadPhoneImage } from '../services/imageUpload';
+import { todayISO } from '../lib/dates';
 import { toast } from 'react-hot-toast';
 
 interface AddPhoneModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (phone: Omit<Phone, 'id' | 'createdAt'>) => void;
+  onSave: (phone: Omit<Phone, 'id' | 'createdAt'>) => Promise<void>;
+  existingPhones: Phone[];
 }
 
-export default function AddPhoneModal({ isOpen, onClose, onSave }: AddPhoneModalProps) {
+function normalizeImei(value: string): string {
+  return value.replace(/\s+/g, '').trim();
+}
+
+function emptyForm(): Partial<Phone> {
+  return {
+    status: 'In Stock',
+    buyDate: todayISO(),
+  };
+}
+
+export default function AddPhoneModal({
+  isOpen,
+  onClose,
+  onSave,
+  existingPhones,
+}: AddPhoneModalProps) {
   const [step, setStep] = useState(1);
   const [showRawDumpInput, setShowRawDumpInput] = useState(false);
   const [rawDumpText, setRawDumpText] = useState('');
   const [isUploading, setIsUploading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const [formData, setFormData] = useState<Partial<Phone>>({
-    status: 'In Stock',
-    buyDate: new Date().toISOString().split('T')[0],
-  });
+  const [formData, setFormData] = useState<Partial<Phone>>(emptyForm);
+
+  // Start every new device from a clean form. Without this, the previous
+  // device's IMEI, price, and photo leak into the next entry.
+  useEffect(() => {
+    if (!isOpen) return;
+    setStep(1);
+    setFormData(emptyForm());
+    setShowRawDumpInput(false);
+    setRawDumpText('');
+    setIsUploading(false);
+    setIsSaving(false);
+  }, [isOpen]);
 
   const handleParseRawDump = () => {
     if (!rawDumpText.trim()) return;
@@ -76,28 +104,68 @@ export default function AddPhoneModal({ isOpen, onClose, onSave }: AddPhoneModal
   };
 
 
-  const handleSubmit = () => {
-    if (!formData.buyPrice) {
-      toast.error('Please fill in the Buy Price');
+  const validateDevice = (): string | null => {
+    const model = (formData.model || '').trim();
+    if (!model) return 'Enter the device model.';
+
+    const imei = normalizeImei(formData.imei || '');
+    if (!imei) return 'Enter the IMEI. It is required to identify the device.';
+    if (!/^\d{14,17}$/.test(imei)) return 'IMEI should be 14–17 digits.';
+    if (existingPhones.some((p) => normalizeImei(p.imei || '') === imei)) {
+      return `IMEI ${imei} is already in your inventory.`;
+    }
+    return null;
+  };
+
+  const validatePurchase = (): string | null => {
+    const price = formData.buyPrice;
+    if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
+      return 'Enter a buy price greater than zero.';
+    }
+    if (!formData.buyDate) return 'Choose the buy date.';
+    return null;
+  };
+
+  const goNext = () => {
+    const problem = step === 1 ? validateDevice() : step === 2 ? validatePurchase() : null;
+    if (problem) {
+      toast.error(problem);
       return;
     }
+    setStep((current) => current + 1);
+  };
+
+  const handleSubmit = async () => {
+    const problem = validateDevice() || validatePurchase();
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+
+    setIsSaving(true);
     const finalData = {
       ...formData,
-      imageUrl: formData.imageUrl,
-      model: formData.model || 'Unknown Device',
-      imei: formData.imei || `TEMP-${Math.floor(100000 + Math.random() * 900000)}`,
-      status: formData.status || 'In Stock'
+      model: (formData.model || '').trim(),
+      imei: normalizeImei(formData.imei || ''),
+      status: formData.status || 'In Stock',
     };
-    
+
     // Firebase throws an error if any field is undefined.
-    Object.keys(finalData).forEach(key => {
+    Object.keys(finalData).forEach((key) => {
       if (finalData[key as keyof typeof finalData] === undefined) {
         delete finalData[key as keyof typeof finalData];
       }
     });
 
-    onSave(finalData as Omit<Phone, 'id' | 'createdAt'>);
-    onClose();
+    try {
+      await onSave(finalData as Omit<Phone, 'id' | 'createdAt'>);
+      toast.success('Device added to inventory');
+      onClose();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save this device.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   if (!isOpen) return null;
@@ -299,20 +367,21 @@ export default function AddPhoneModal({ isOpen, onClose, onSave }: AddPhoneModal
           )}
           
           {step < 3 ? (
-            <button 
-              onClick={() => setStep(s => s + 1)}
+            <button
+              onClick={goNext}
               className="flex-[2] py-5 bg-white text-black rounded-3xl flex items-center justify-center gap-2 font-black uppercase tracking-widest text-xs shadow-xl shadow-white/10 active:scale-95 transition-transform"
             >
               Continue
               <ChevronRight className="w-4 h-4" />
             </button>
           ) : (
-            <button 
+            <button
               onClick={handleSubmit}
-              className="flex-[2] py-5 bg-emerald-500 text-black rounded-3xl flex items-center justify-center gap-2 font-black uppercase tracking-widest text-xs shadow-xl shadow-emerald-500/20 active:scale-95 transition-transform"
+              disabled={isSaving || isUploading}
+              className="flex-[2] py-5 bg-emerald-500 text-black rounded-3xl flex items-center justify-center gap-2 font-black uppercase tracking-widest text-xs shadow-xl shadow-emerald-500/20 active:scale-95 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Save className="w-5 h-5" />
-              Save Inventory
+              {isSaving ? 'Saving…' : 'Save Inventory'}
             </button>
           )}
         </div>

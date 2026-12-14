@@ -1,6 +1,8 @@
 export interface Phone {
   id: string;
   createdAt: number;
+  /** Last correction/edit time. Used by Firestore rules to audit changes. */
+  updatedAt?: number;
   model: string;
   imei: string;
   serialNumber?: string;

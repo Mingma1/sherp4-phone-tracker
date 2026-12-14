@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import type { Expense, Phone } from '../types';
+import { createBackup, parseBackup } from './backup';
+
+const phone: Phone = {
+  id: 'phone1',
+  createdAt: 1,
+  model: 'iPhone 15',
+  imei: '123456789012345',
+  buyPrice: 10000,
+  buyDate: '2026-12-01',
+  status: 'Sold',
+  sellPrice: 12000,
+  sellDate: '2026-12-10',
+};
+
+const expense: Expense = {
+  id: 'expense1',
+  phoneId: 'phone1',
+  category: 'Repair',
+  description: 'Screen',
+  amount: 500,
+  date: '2026-12-02',
+};
+
+describe('backup', () => {
+  it('round-trips a backup through JSON', () => {
+    const parsed = parseBackup(JSON.stringify(createBackup([phone], [expense])));
+    expect(parsed.phones).toHaveLength(1);
+    expect(parsed.phones[0].id).toBe('phone1');
+    expect(parsed.expenses[0].phoneId).toBe('phone1');
+  });
+
+  it('rejects invalid JSON', () => {
+    expect(() => parseBackup('{oops')).toThrow(/not valid JSON/);
+  });
+
+  it('rejects duplicate document IDs', () => {
+    const backup = { ...createBackup([phone, phone], []) };
+    expect(() => parseBackup(JSON.stringify(backup))).toThrow(/repeats document ID/);
+  });
+
+  it('rejects expenses pointing at missing phones', () => {
+    const backup = createBackup([phone], [{ ...expense, phoneId: 'missing' }]);
+    expect(() => parseBackup(JSON.stringify(backup))).toThrow(/not in this backup/);
+  });
+
+  it('rejects sold phones without complete sale data', () => {
+    const backup = createBackup([{ ...phone, sellDate: undefined }], []);
+    expect(() => parseBackup(JSON.stringify(backup))).toThrow(/missing a sale price or sale date/);
+  });
+});

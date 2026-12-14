@@ -23,31 +23,52 @@ import {
   ChevronUp,
   Camera,
   UploadCloud,
-  Link as LinkIcon
+  Link as LinkIcon,
+  RotateCcw,
+  ReceiptText
 } from 'lucide-react';
 import { parse3uDump } from '../services/parse3uDump';
 import { uploadPhoneImage } from '../services/imageUpload';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
+import { toast } from 'react-hot-toast';
+import { cloudinaryImage } from '../lib/cloudinary';
+import { formatDate, todayISO } from '../lib/dates';
+import { formatNPR } from '../lib/money';
 import type { Phone, Expense } from '../types';
 
 interface PhoneDetailModalProps {
   phone: Phone | null;
   expenses: Expense[];
+  allPhones: Phone[];
   onClose: () => void;
-  onUpdate: (id: string, updates: Partial<Phone>) => void;
-  onDelete: (id: string) => void;
-  onAddExpense: (expense: Omit<Expense, 'id'>) => void;
-  onDeleteExpense: (id: string) => void;
+  onUpdate: (id: string, updates: Partial<Phone>) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+  onAddExpense: (expense: Omit<Expense, 'id'>) => Promise<void>;
+  onDeleteExpense: (id: string) => Promise<void>;
+  onRevertSale: (id: string) => Promise<void>;
+  onShowReceipt: (phone: Phone) => void;
+}
+
+function normalizeImei(value: string): string {
+  return value.replace(/\s+/g, '').trim();
+}
+
+function blankToUndefined(value: string | undefined): string | undefined {
+  const trimmed = (value || '').trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 
 export default function PhoneDetailModal({
   phone,
   expenses,
+  allPhones,
   onClose,
   onUpdate,
   onDelete,
   onAddExpense,
-  onDeleteExpense
+  onDeleteExpense,
+  onRevertSale,
+  onShowReceipt
 }: PhoneDetailModalProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isSelling, setIsSelling] = useState(false);
@@ -56,11 +77,13 @@ export default function PhoneDetailModal({
   const [showRawDumpInput, setShowRawDumpInput] = useState(false);
   const [rawDumpText, setRawDumpText] = useState('');
   const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isReverting, setIsReverting] = useState(false);
 
   const [editData, setEditData] = useState<Partial<Phone>>({});
   const [sellData, setSellData] = useState({
     sellPrice: '',
-    sellDate: new Date().toISOString().split('T')[0],
+    sellDate: todayISO(),
     sellLocation: '',
     buyerName: '',
     buyerNumber: ''
@@ -73,20 +96,25 @@ export default function PhoneDetailModal({
     description: ''
   });
 
-  // Sync state when phone changes
+  // Sync state when a different device is opened. Keyed by id so an optimistic
+  // update from saving does not wipe what the user is currently editing.
+  const phoneId = phone?.id;
   useEffect(() => {
-    if (phone) {
-      setEditData({ ...phone });
-      setSellData({
-        sellPrice: phone.sellPrice?.toString() || '',
-        sellDate: phone.sellDate || new Date().toISOString().split('T')[0],
-        sellLocation: phone.sellLocation || '',
-        buyerName: phone.buyerName || '',
-        buyerNumber: phone.buyerNumber || ''
-      });
-      setExpenseForm({ category: 'Repair', amount: '', description: '' });
-    }
-  }, [phone]);
+    if (!phone) return;
+    setEditData({ ...phone });
+    setSellData({
+      sellPrice: phone.sellPrice?.toString() || '',
+      sellDate: phone.sellDate || todayISO(),
+      sellLocation: phone.sellLocation || '',
+      buyerName: phone.buyerName || '',
+      buyerNumber: phone.buyerNumber || ''
+    });
+    setExpenseForm({ category: 'Repair', amount: '', description: '' });
+    setIsEditing(false);
+    setIsSelling(false);
+    setShowExpenses(false);
+    setShowDiagnostics(false);
+  }, [phoneId]);
 
   if (!phone) return null;
 
@@ -101,7 +129,7 @@ export default function PhoneDetailModal({
     } catch (err) {
       console.error('Upload failed', err);
       const errMsg = err instanceof Error ? err.message : String(err);
-      alert(`Upload failed: ${errMsg}`);
+      toast.error(`Upload failed: ${errMsg}`);
     } finally {
       setIsUploading(false);
       e.target.value = '';
@@ -128,34 +156,139 @@ export default function PhoneDetailModal({
     setRawDumpText('');
   };
 
-  const handleUpdate = () => {
-    const { buyPrice, id, createdAt, ...rest } = editData as any;
+  const handleUpdate = async () => {
+    const model = (editData.model || '').trim();
+    const imei = normalizeImei(editData.imei || '');
+    const buyPrice = Number(editData.buyPrice);
 
-    // Firebase throws an error if any field is undefined.
-    Object.keys(rest).forEach(key => {
-      if (rest[key as keyof typeof rest] === undefined) {
-        delete rest[key as keyof typeof rest];
-      }
-    });
-
-    onUpdate(phone.id, rest);
-    setIsEditing(false);
-  };
-
-  const handleSell = () => {
-    if (!sellData.sellPrice || !sellData.buyerName) {
-      alert('Please enter Sell Price and Buyer Name');
+    if (!model) {
+      toast.error('Enter the device model.');
       return;
     }
-    onUpdate(phone.id, {
-      sellPrice: parseFloat(sellData.sellPrice),
-      sellDate: sellData.sellDate,
-      sellLocation: sellData.sellLocation,
-      buyerName: sellData.buyerName,
-      buyerNumber: sellData.buyerNumber,
-      status: 'Sold'
-    });
-    setIsSelling(false);
+    if (!/^\d{14,17}$/.test(imei)) {
+      toast.error('IMEI should be 14–17 digits.');
+      return;
+    }
+    if (allPhones.some((p) => p.id !== phone.id && normalizeImei(p.imei || '') === imei)) {
+      toast.error(`IMEI ${imei} is already used by another device.`);
+      return;
+    }
+    if (!Number.isFinite(buyPrice) || buyPrice <= 0) {
+      toast.error('Buy price must be greater than zero.');
+      return;
+    }
+    if (!editData.buyDate) {
+      toast.error('Choose the buy date.');
+      return;
+    }
+
+    const updates: Partial<Phone> = {
+      model,
+      imei,
+      buyPrice,
+      buyDate: editData.buyDate,
+      serialNumber: blankToUndefined(editData.serialNumber),
+      storageCapacity: blankToUndefined(editData.storageCapacity),
+      color: blankToUndefined(editData.color),
+      batteryHealth: Number.isFinite(editData.batteryHealth) ? editData.batteryHealth : undefined,
+      buyLocation: blankToUndefined(editData.buyLocation),
+      sellerName: blankToUndefined(editData.sellerName),
+      sellerNumber: blankToUndefined(editData.sellerNumber),
+      remarks: blankToUndefined(editData.remarks),
+      imageUrl: blankToUndefined(editData.imageUrl),
+    };
+
+    if (phone.status === 'Sold') {
+      const sellPrice = Number(editData.sellPrice);
+      if (!Number.isFinite(sellPrice) || sellPrice <= 0) {
+        toast.error('Sold price must be greater than zero.');
+        return;
+      }
+      if (!editData.sellDate) {
+        toast.error('Choose the sale date.');
+        return;
+      }
+      updates.sellPrice = sellPrice;
+      updates.sellDate = editData.sellDate;
+      updates.buyerName = blankToUndefined(editData.buyerName);
+      updates.buyerNumber = blankToUndefined(editData.buyerNumber);
+      updates.sellLocation = blankToUndefined(editData.sellLocation);
+    }
+
+    setIsSaving(true);
+    try {
+      await onUpdate(phone.id, updates);
+      toast.success('Changes saved');
+      setIsEditing(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save changes.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSell = async () => {
+    const sellPrice = Number(sellData.sellPrice);
+    if (!Number.isFinite(sellPrice) || sellPrice <= 0) {
+      toast.error('Enter a sell price greater than zero.');
+      return;
+    }
+    if (!sellData.buyerName.trim()) {
+      toast.error('Enter the buyer name.');
+      return;
+    }
+    if (!sellData.sellDate) {
+      toast.error('Choose the sale date.');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await onUpdate(phone.id, {
+        sellPrice,
+        sellDate: sellData.sellDate,
+        sellLocation: blankToUndefined(sellData.sellLocation),
+        buyerName: sellData.buyerName.trim(),
+        buyerNumber: blankToUndefined(sellData.buyerNumber),
+        status: 'Sold',
+      });
+      toast.success('Sale recorded');
+      setIsSelling(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not record the sale.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleRevertSale = async () => {
+    if (!confirm('Revert this sale? The device goes back to In Stock and the sale details are cleared.')) {
+      return;
+    }
+    setIsReverting(true);
+    try {
+      await onRevertSale(phone.id);
+      toast.success('Sale reverted');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not revert the sale.');
+    } finally {
+      setIsReverting(false);
+    }
+  };
+
+  const handleDeleteDevice = async () => {
+    if (!confirm('Delete this device permanently? Its expenses will be deleted too.')) {
+      return;
+    }
+    setIsSaving(true);
+    try {
+      await onDelete(phone.id);
+      toast.success('Device deleted');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not delete the device.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
@@ -176,7 +309,11 @@ export default function PhoneDetailModal({
         {/* Header image */}
         <div className="relative h-56 overflow-hidden shrink-0">
           {phone.imageUrl ? (
-            <img src={phone.imageUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+            <img
+              src={cloudinaryImage(phone.imageUrl, 900)}
+              className="w-full h-full object-cover"
+              referrerPolicy="no-referrer"
+            />
           ) : (
             <div className="w-full h-full bg-white/[0.03] flex items-center justify-center">
               <ClipboardList className="w-14 h-14 text-white/10" />
@@ -260,6 +397,19 @@ export default function PhoneDetailModal({
                 <EditField label="Color" value={editData.color || ''} onChange={v => setEditData(p => ({ ...p, color: v }))} />
                 <EditField label="Battery %" type="number" value={editData.batteryHealth?.toString() || ''} onChange={v => setEditData(p => ({ ...p, batteryHealth: v ? parseInt(v) : undefined }))} />
               </div>
+
+              <div className="p-3 bg-amber-500/5 border border-amber-500/15 rounded-xl">
+                <p className="text-[10px] leading-relaxed text-amber-300/70">
+                  IMEI and buy price are used for profit calculations. Correct them only when
+                  they were entered wrong; every edit is timestamped.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <EditField label="Buy Price (रु)" type="number" value={editData.buyPrice?.toString() || ''} onChange={v => setEditData(p => ({ ...p, buyPrice: v ? parseFloat(v) : undefined }))} />
+                <EditField label="Buy Date" type="date" value={editData.buyDate || ''} onChange={v => setEditData(p => ({ ...p, buyDate: v }))} />
+              </div>
+
               <EditField label="Buy Location" value={editData.buyLocation || ''} onChange={v => setEditData(p => ({ ...p, buyLocation: v }))} />
               <EditField label="Seller Name" value={editData.sellerName || ''} onChange={v => setEditData(p => ({ ...p, sellerName: v }))} />
               <EditField label="Seller Contact" value={editData.sellerNumber || ''} onChange={v => setEditData(p => ({ ...p, sellerNumber: v }))} />
@@ -297,8 +447,8 @@ export default function PhoneDetailModal({
               </div>
 
               <div className="flex gap-3 pt-4">
-                <button onClick={() => setIsEditing(false)} className="flex-1 py-4 bg-white/5 rounded-xl font-bold uppercase text-[10px] tracking-widest cursor-pointer hover:bg-white/10 transition-colors">Cancel</button>
-                <button onClick={handleUpdate} className="flex-[2] py-4 bg-emerald-500 text-black rounded-xl font-bold uppercase text-[10px] tracking-widest shadow-lg shadow-emerald-500/20 cursor-pointer hover:bg-emerald-400 transition-colors">Save Changes</button>
+                <button onClick={() => setIsEditing(false)} disabled={isSaving} className="flex-1 py-4 bg-white/5 rounded-xl font-bold uppercase text-[10px] tracking-widest cursor-pointer hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Cancel</button>
+                <button onClick={handleUpdate} disabled={isSaving || isUploading} className="flex-[2] py-4 bg-emerald-500 text-black rounded-xl font-bold uppercase text-[10px] tracking-widest shadow-lg shadow-emerald-500/20 cursor-pointer hover:bg-emerald-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">{isSaving ? 'Saving…' : 'Save Changes'}</button>
               </div>
             </div>
           ) : (
@@ -323,23 +473,23 @@ export default function PhoneDetailModal({
                         <p className="text-xs font-medium text-white/50">Buy Price</p>
                         {totalExpenses > 0 && (
                           <p className="text-[9px] font-bold text-white/25 uppercase tracking-wide mt-0.5">
-                            + रु {totalExpenses.toLocaleString()} overhead
+                            + {formatNPR(totalExpenses)} overhead
                           </p>
                         )}
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className="text-lg font-bold font-mono text-emerald-400">रु {phone.buyPrice.toLocaleString()}</p>
+                      <p className="text-lg font-bold font-mono text-emerald-400">{formatNPR(phone.buyPrice)}</p>
                       {totalExpenses > 0 && (
                         <p className="text-[9px] font-bold text-emerald-500/70 uppercase tracking-wide">
-                          Total: रु {(phone.buyPrice + totalExpenses).toLocaleString()}
+                          Total: {formatNPR(phone.buyPrice + totalExpenses)}
                         </p>
                       )}
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
-                    <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label="Date" value={phone.buyDate} />
+                    <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label="Date" value={formatDate(phone.buyDate)} />
                     <DetailItem icon={<MapPin className="w-3.5 h-3.5" />} label="Location" value={phone.buyLocation || 'N/A'} />
                     <DetailItem icon={<User className="w-3.5 h-3.5" />} label="Seller" value={phone.sellerName || 'N/A'} />
                     <DetailItem icon={<PhoneIcon className="w-3.5 h-3.5" />} label="Contact" value={phone.sellerNumber || 'N/A'} />
@@ -373,21 +523,37 @@ export default function PhoneDetailModal({
                         </div>
                         <p className="text-xs font-medium text-white/50">Sold Price</p>
                       </div>
-                      <p className="text-lg font-bold font-mono text-blue-400">रु {phone.sellPrice?.toLocaleString()}</p>
+                      <p className="text-lg font-bold font-mono text-blue-400">{formatNPR(phone.sellPrice || 0)}</p>
                     </div>
 
                     <div className="bg-emerald-500/5 p-3.5 rounded-xl border border-emerald-500/15">
                       <p className="text-[10px] uppercase font-bold text-emerald-500/70 mb-1">Net Profit</p>
                       <p className={`text-xl font-bold font-mono ${netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                        रु {netProfit.toLocaleString()}
+                        {formatNPR(netProfit)}
                       </p>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
                       <DetailItem icon={<User className="w-3.5 h-3.5" />} label="Buyer" value={phone.buyerName || 'N/A'} />
                       <DetailItem icon={<PhoneIcon className="w-3.5 h-3.5" />} label="Number" value={phone.buyerNumber || 'N/A'} />
-                      <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label="Sold Date" value={phone.sellDate || 'N/A'} />
+                      <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label="Sold Date" value={formatDate(phone.sellDate)} />
                       <DetailItem icon={<MapPin className="w-3.5 h-3.5" />} label="Location" value={phone.sellLocation || 'N/A'} />
+                    </div>
+
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        onClick={() => onShowReceipt(phone)}
+                        className="flex-1 py-3 bg-white/5 border border-white/10 rounded-xl font-bold uppercase text-[10px] tracking-widest hover:bg-white/10 transition-colors flex items-center justify-center gap-2"
+                      >
+                        <ReceiptText className="w-3.5 h-3.5" /> Receipt
+                      </button>
+                      <button
+                        onClick={handleRevertSale}
+                        disabled={isReverting}
+                        className="flex-1 py-3 bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded-xl font-bold uppercase text-[10px] tracking-widest hover:bg-amber-500/20 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> {isReverting ? 'Reverting…' : 'Revert sale'}
+                      </button>
                     </div>
                   </div>
                 </Section>
@@ -403,9 +569,9 @@ export default function PhoneDetailModal({
                     <EditField label="Sell Location" value={sellData.sellLocation} onChange={v => setSellData(p => ({ ...p, sellLocation: v }))} icon={<MapPin className="w-3.5 h-3.5" />} />
 
                     <div className="flex gap-2 pt-2">
-                      <button onClick={() => setIsSelling(false)} className="flex-1 py-3.5 bg-white/5 rounded-xl font-bold uppercase text-[10px] tracking-widest hover:bg-white/10 transition-colors">Cancel</button>
-                      <button onClick={handleSell} className="flex-[2] py-3.5 bg-blue-500 text-white rounded-xl font-bold uppercase text-[10px] tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20 hover:bg-blue-400 transition-colors">
-                        <CheckCircle2 className="w-4 h-4" /> Finalize Sale
+                      <button onClick={() => setIsSelling(false)} disabled={isSaving} className="flex-1 py-3.5 bg-white/5 rounded-xl font-bold uppercase text-[10px] tracking-widest hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Cancel</button>
+                      <button onClick={handleSell} disabled={isSaving} className="flex-[2] py-3.5 bg-blue-500 text-white rounded-xl font-bold uppercase text-[10px] tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20 hover:bg-blue-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                        <CheckCircle2 className="w-4 h-4" /> {isSaving ? 'Saving…' : 'Finalize Sale'}
                       </button>
                     </div>
                   </div>
@@ -442,14 +608,14 @@ export default function PhoneDetailModal({
                             </div>
                           </div>
                           <div className="text-right">
-                            <p className="text-sm font-bold font-mono">रु {e.amount.toLocaleString()}</p>
+                            <p className="text-sm font-bold font-mono">{formatNPR(e.amount)}</p>
                             <button onClick={() => onDeleteExpense(e.id)} className="text-[8px] font-bold uppercase text-red-500/40 hover:text-red-500 transition-colors">Remove</button>
                           </div>
                         </div>
                       ))}
                       <div className="p-3 bg-emerald-500/5 border border-emerald-500/10 rounded-xl flex justify-between items-center">
                         <p className="text-[10px] font-bold uppercase text-emerald-500/50 tracking-wide">Total Overhead</p>
-                        <p className="text-sm font-bold font-mono text-emerald-500">रु {totalExpenses.toLocaleString()}</p>
+                        <p className="text-sm font-bold font-mono text-emerald-500">{formatNPR(totalExpenses)}</p>
                       </div>
                     </div>
                   )}
@@ -479,26 +645,36 @@ export default function PhoneDetailModal({
                       </div>
                       <EditField label="Description" value={expenseForm.description} onChange={v => setExpenseForm(p => ({ ...p, description: v }))} />
                       <div className="flex gap-2 pt-1">
-                        <button onClick={() => setShowExpenses(false)} className="flex-1 py-2.5 bg-white/5 rounded-lg font-bold uppercase text-[10px] hover:bg-white/10 transition-colors">Cancel</button>
+                        <button onClick={() => setShowExpenses(false)} disabled={isSaving} className="flex-1 py-2.5 bg-white/5 rounded-lg font-bold uppercase text-[10px] hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Cancel</button>
                         <button
-                          onClick={() => {
-                            if (!expenseForm.amount || !expenseForm.description) {
-                              alert('Please enter amount and description');
+                          onClick={async () => {
+                            const amount = Number(expenseForm.amount);
+                            if (!Number.isFinite(amount) || amount <= 0 || !expenseForm.description.trim()) {
+                              toast.error('Enter an amount greater than zero and a description.');
                               return;
                             }
-                            onAddExpense({
-                              phoneId: phone.id,
-                              category: expenseForm.category,
-                              amount: parseFloat(expenseForm.amount),
-                              description: expenseForm.description,
-                              date: new Date().toISOString().split('T')[0]
-                            });
-                            setExpenseForm({ category: 'Repair', amount: '', description: '' });
-                            setShowExpenses(false);
+                            setIsSaving(true);
+                            try {
+                              await onAddExpense({
+                                phoneId: phone.id,
+                                category: expenseForm.category,
+                                amount,
+                                description: expenseForm.description.trim(),
+                                date: todayISO(),
+                              });
+                              toast.success('Expense added');
+                              setExpenseForm({ category: 'Repair', amount: '', description: '' });
+                              setShowExpenses(false);
+                            } catch (err) {
+                              toast.error(err instanceof Error ? err.message : 'Could not add the expense.');
+                            } finally {
+                              setIsSaving(false);
+                            }
                           }}
-                          className="flex-1 py-2.5 bg-emerald-500 text-black rounded-lg font-bold uppercase text-[10px] hover:bg-emerald-400 transition-colors"
+                          disabled={isSaving}
+                          className="flex-1 py-2.5 bg-emerald-500 text-black rounded-lg font-bold uppercase text-[10px] hover:bg-emerald-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          Confirm
+                          {isSaving ? 'Saving…' : 'Confirm'}
                         </button>
                       </div>
                     </div>
@@ -554,8 +730,9 @@ export default function PhoneDetailModal({
           {/* Footer actions */}
           <div className="pt-4 pb-8 flex justify-between items-center px-1">
             <button
-              onClick={() => { if (confirm('Delete this device permanently?')) onDelete(phone.id); }}
-              className="p-3 bg-red-500/5 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all border border-red-500/15"
+              onClick={handleDeleteDevice}
+              disabled={isSaving}
+              className="p-3 bg-red-500/5 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all border border-red-500/15 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Trash2 className="w-5 h-5" />
             </button>
