@@ -45,4 +45,22 @@ export default defineConfig({
   server: {
     port: 3000,
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: (id) => {
+          // Vendor chunk: node_modules dependencies
+          if (id.includes('node_modules')) {
+            // Split heavy libs into their own chunks for better caching
+            if (id.includes('firebase')) return 'vendor-firebase';
+            if (id.includes('react') || id.includes('react-dom')) return 'vendor-react';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('motion')) return 'vendor-motion';
+            if (id.includes('tailwindcss')) return 'vendor-tailwind';
+            return 'vendor';
+          }
+        },
+      },
+    },
+  },
 });
