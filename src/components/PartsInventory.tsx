@@ -9,12 +9,15 @@ import {
   Image as ImageIcon,
   Save,
   X,
+  UploadCloud,
+  Camera,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { Part } from '../types';
 import { todayISO } from '../lib/dates';
 import { formatNPR } from '../lib/money';
 import { db, collection, addDoc, updateDoc, deleteDoc, doc, writeBatch, deleteField } from '../services/firebase';
+import { uploadPhoneImage } from '../services/imageUpload';
 import { chunk } from '../lib/backup';
 import { toast } from 'react-hot-toast';
 
@@ -29,6 +32,7 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
   const [editingPart, setEditingPart] = useState<Part | null>(null);
   const [formData, setFormData] = useState<Partial<Part>>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
 
   // Auto-open add modal when a source phone ID is provided externally.
   useEffect(() => {
@@ -59,6 +63,24 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
     setEditingPart(null);
     setFormData({});
     onAutoClose?.();
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploading(true);
+    try {
+      const downloadURL = await uploadPhoneImage(file);
+      setFormData(prev => ({ ...prev, imageUrl: downloadURL }));
+      toast.success('Image uploaded');
+    } catch (err) {
+      console.error('Upload failed', err);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      toast.error(`Upload failed: ${errMsg}`);
+    } finally {
+      setIsUploading(false);
+      e.target.value = '';
+    }
   };
 
   const handleSave = async () => {
@@ -174,6 +196,18 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
                 </span>
               </div>
 
+              {part.imageUrl && (
+                <div className="relative w-full h-24 mb-2">
+                  <img
+                    src={part.imageUrl}
+                    alt={part.name}
+                    className="w-full h-full object-cover rounded-xl group-hover:scale-105 transition-transform duration-300"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                  />
+                </div>
+              )}
+
               <h3 className="font-bold text-sm sm:text-base leading-tight truncate mb-1">{part.name}</h3>
 
               {part.sourcePhoneId && (
@@ -266,6 +300,39 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
                   onChange={v => setFormData(p => ({ ...p, compatibleModels: v.split(',').map(s => s.trim()).filter(Boolean) }))}
                   placeholder="e.g. iPhone 15, iPhone 15 Pro"
                 />
+              </div>
+
+              <div className="space-y-3">
+                <p className="text-[10px] uppercase text-white/40 font-black tracking-widest ml-1">Part Image</p>
+                <div className="flex items-center gap-4">
+                  <div className="relative w-24 h-24 shrink-0 rounded-2xl overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center">
+                    {formData.imageUrl ? (
+                      <img
+                        src={formData.imageUrl}
+                        alt="Preview"
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          const img = e.currentTarget as HTMLImageElement;
+                          img.style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <ImageIcon className="w-7 h-7 text-white/[0.12]" />
+                    )}
+                  </div>
+                  <div className="flex-1 space-y-2">
+                    <label className="flex items-center gap-2 px-4 py-3 bg-white/5 border border-white/10 rounded-2xl hover:border-emerald-500/40 transition-all cursor-pointer group">
+                      <Camera className="w-4 h-4 text-white/40 group-hover:text-emerald-500 transition-colors" />
+                      <span className="text-xs font-bold text-white/60 group-hover:text-white transition-colors">
+                        {isUploading ? 'Uploading...' : 'Upload Photo'}
+                      </span>
+                      {isUploading && <UploadCloud className="w-4 h-4 text-blue-400 animate-bounce ml-auto" />}
+                      <input type="file" className="hidden" onChange={handleImageUpload} accept="image/*" disabled={isUploading} />
+                    </label>
+                    <p className="text-[9px] text-white/25 ml-1">Optional — photo of the part.</p>
+                  </div>
+                </div>
               </div>
 
               <div className="space-y-3">

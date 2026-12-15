@@ -129,7 +129,8 @@ service cloud.firestore {
                           'sellerName', 'sellerNumber', 'physicalCondition', 'remarks',
                           'imageUrl', 'reportUrl', 'status', 'diagnosticInfo',
                           'loanAmount', 'loanDate', 'loanFrom', 'loanPaid', 'loanPaidDate',
-                          'commissionAmount', 'commissionPaid', 'commissionPaidDate'
+                          'commissionAmount', 'commissionPaid', 'commissionPaidDate',
+                          'deviceType', 'acquisitionType', 'exchangeWith', 'exchangeValue'
                         ]) ||
                         // Action: Sell
                         (incoming().status == 'Sold' &&

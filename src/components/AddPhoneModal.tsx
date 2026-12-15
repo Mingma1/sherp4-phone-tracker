@@ -417,9 +417,6 @@ export default function AddPhoneModal({
                   <Field label="Expected Sell Price" value={formData.sellPrice?.toString()} onChange={v => setFormData(p => ({ ...p, sellPrice: v ? parseFloat(v) : undefined }))} type="number" />
                   <Field label="Location (Preferred)" value={formData.sellLocation} onChange={v => setFormData(p => ({ ...p, sellLocation: v }))} icon={<Tag className="w-4 h-4" />} />
                 </div>
-                <div className="grid grid-cols-2 gap-4 mt-3">
-                  <Field label="Commission to Mother (रु)" value={formData.commissionAmount?.toString() || '1000'} onChange={v => setFormData(p => ({ ...p, commissionAmount: v ? parseFloat(v) : 1000 }))} type="number" />
-                </div>
               </InputGroup>
 
               <div className="bg-emerald-500/10 border border-emerald-500/20 p-8 rounded-[3rem] text-center">

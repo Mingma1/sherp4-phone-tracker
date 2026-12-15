@@ -91,7 +91,8 @@ export default function PhoneDetailModal({
     sellDate: todayISO(),
     sellLocation: '',
     buyerName: '',
-    buyerNumber: ''
+    buyerNumber: '',
+    commissionAmount: '',
   });
 
   // Separate state for expense form — never pollutes editData
@@ -112,7 +113,8 @@ export default function PhoneDetailModal({
       sellDate: phone.sellDate || todayISO(),
       sellLocation: phone.sellLocation || '',
       buyerName: phone.buyerName || '',
-      buyerNumber: phone.buyerNumber || ''
+      buyerNumber: phone.buyerNumber || '',
+      commissionAmount: phone.commissionAmount?.toString() || '',
     });
     setExpenseForm({ category: 'Repair', amount: '', description: '' });
     setIsEditing(false);
@@ -264,6 +266,7 @@ export default function PhoneDetailModal({
         sellLocation: blankToUndefined(sellData.sellLocation),
         buyerName: sellData.buyerName.trim(),
         buyerNumber: blankToUndefined(sellData.buyerNumber),
+        commissionAmount: sellData.commissionAmount ? parseFloat(sellData.commissionAmount) : undefined,
         status: 'Sold',
       });
       toast.success('Sale recorded');
@@ -758,6 +761,7 @@ export default function PhoneDetailModal({
                     <EditField label="Buyer Name" value={sellData.buyerName} onChange={v => setSellData(p => ({ ...p, buyerName: v }))} icon={<User className="w-3.5 h-3.5" />} />
                     <EditField label="Buyer Number" value={sellData.buyerNumber} onChange={v => setSellData(p => ({ ...p, buyerNumber: v }))} icon={<PhoneIcon className="w-3.5 h-3.5" />} />
                     <EditField label="Sell Location" value={sellData.sellLocation} onChange={v => setSellData(p => ({ ...p, sellLocation: v }))} icon={<MapPin className="w-3.5 h-3.5" />} />
+                    <EditField label="Commission to Mother (रु)" type="number" value={sellData.commissionAmount?.toString() || '1000'} onChange={v => setSellData(p => ({ ...p, commissionAmount: v ? parseFloat(v) : 1000 }))} />
 
                     <div className="flex gap-2 pt-2">
                       <button onClick={() => setIsSelling(false)} disabled={isSaving} className="flex-1 py-3.5 bg-white/5 rounded-xl font-bold uppercase text-[10px] tracking-widest hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Cancel</button>
