@@ -366,6 +366,15 @@ export default function AddPhoneModal({
               )}
 
               <div className="bg-white/[0.02] border border-white/5 p-6 rounded-3xl">
+                <p className="text-[10px] uppercase text-white/20 font-black tracking-widest mb-4">Loan from Mother</p>
+                <div className="grid grid-cols-2 gap-4">
+                  <Field label="Loan Amount (रु)" value={formData.loanAmount?.toString() || ''} onChange={v => setFormData(p => ({ ...p, loanAmount: v ? parseFloat(v) : undefined }))} type="number" placeholder="0 if no loan" />
+                  <Field label="Loan Date" value={formData.loanDate || ''} onChange={v => setFormData(p => ({ ...p, loanDate: v }))} type="date" />
+                </div>
+                <Field label="Lender" value={formData.loanFrom || 'Mother'} onChange={v => setFormData(p => ({ ...p, loanFrom: v }))} placeholder="e.g. Mother" />
+              </div>
+
+              <div className="bg-white/[0.02] border border-white/5 p-6 rounded-3xl">
                 <p className="text-[10px] uppercase text-white/20 font-black tracking-widest mb-4">Initial Condition / Remarks</p>
                 <textarea 
                   className="w-full bg-transparent border-none focus:ring-0 text-sm font-medium placeholder:text-white/10 min-h-[100px]"
@@ -407,6 +416,9 @@ export default function AddPhoneModal({
                 <div className="grid grid-cols-2 gap-4">
                   <Field label="Expected Sell Price" value={formData.sellPrice?.toString()} onChange={v => setFormData(p => ({ ...p, sellPrice: v ? parseFloat(v) : undefined }))} type="number" />
                   <Field label="Location (Preferred)" value={formData.sellLocation} onChange={v => setFormData(p => ({ ...p, sellLocation: v }))} icon={<Tag className="w-4 h-4" />} />
+                </div>
+                <div className="grid grid-cols-2 gap-4 mt-3">
+                  <Field label="Commission to Mother (रु)" value={formData.commissionAmount?.toString() || '1000'} onChange={v => setFormData(p => ({ ...p, commissionAmount: v ? parseFloat(v) : 1000 }))} type="number" />
                 </div>
               </InputGroup>
 

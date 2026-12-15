@@ -154,3 +154,75 @@ export function formatNPR(amount: number): string {
   const rounded = Math.round(amount * 100) / 100;
   return `रु ${rounded.toLocaleString('en-IN')}`;
 }
+
+/** Summary of loans from mother. */
+export interface LoanSummary {
+  totalLoaned: number;
+  totalPaidBack: number;
+  outstanding: number;
+  count: number;
+  paidCount: number;
+}
+
+/** Summarise all loans from mother across phones. */
+export function summarizeLoans(phones: Phone[]): LoanSummary {
+  let totalLoaned = 0;
+  let totalPaidBack = 0;
+  let count = 0;
+  let paidCount = 0;
+
+  for (const phone of phones) {
+    if (phone.loanAmount && phone.loanAmount > 0) {
+      count += 1;
+      totalLoaned += phone.loanAmount;
+      if (phone.loanPaid) {
+        paidCount += 1;
+        totalPaidBack += phone.loanAmount;
+      }
+    }
+  }
+
+  return {
+    totalLoaned,
+    totalPaidBack,
+    outstanding: totalLoaned - totalPaidBack,
+    count,
+    paidCount,
+  };
+}
+
+/** Summary of commissions owed to mother. */
+export interface CommissionSummary {
+  totalCommission: number;
+  totalPaid: number;
+  outstanding: number;
+  count: number;
+  paidCount: number;
+}
+
+/** Summarise all commissions owed to mother (only on sold phones). */
+export function summarizeCommissions(phones: Phone[]): CommissionSummary {
+  let totalCommission = 0;
+  let totalPaid = 0;
+  let count = 0;
+  let paidCount = 0;
+
+  for (const phone of phones) {
+    if (phone.status === 'Sold' && phone.commissionAmount && phone.commissionAmount > 0) {
+      count += 1;
+      totalCommission += phone.commissionAmount;
+      if (phone.commissionPaid) {
+        paidCount += 1;
+        totalPaid += phone.commissionAmount;
+      }
+    }
+  }
+
+  return {
+    totalCommission,
+    totalPaid,
+    outstanding: totalCommission - totalPaid,
+    count,
+    paidCount,
+  };
+}

@@ -27,6 +27,18 @@ export interface Phone {
   exchangeWith?: string;
   /** Value assigned to the item given in exchange. */
   exchangeValue?: number;
+
+  // Loan from mother (for purchase)
+  loanAmount?: number;
+  loanDate?: string;
+  loanFrom?: string;        // e.g. "Mother"
+  loanPaid?: boolean;
+  loanPaidDate?: string;
+
+  // Commission owed to mother (after sale)
+  commissionAmount?: number;
+  commissionPaid?: boolean;
+  commissionPaidDate?: string;
   
   // Sell Info
   sellPrice?: number;

@@ -34,7 +34,7 @@ service cloud.firestore {
     
     function isValidPhone(data) {
       return data.keys().hasAll(['model', 'buyPrice', 'status', 'createdAt', 'deviceType', 'acquisitionType']) &&
-             data.keys().hasOnly(['model', 'imei', 'serialNumber', 'storageCapacity', 'color', 'batteryHealth', 'buyDate', 'buyLocation', 'sellerName', 'sellerNumber', 'acquisitionType', 'exchangeWith', 'exchangeValue', 'sellPrice', 'sellLocation', 'buyerName', 'buyerNumber', 'remarks', 'imageUrl', 'reportUrl', 'diagnosticInfo', 'sellDate', 'deviceType']) &&
+             data.keys().hasOnly(['model', 'imei', 'serialNumber', 'storageCapacity', 'color', 'batteryHealth', 'buyDate', 'buyLocation', 'sellerName', 'sellerNumber', 'acquisitionType', 'exchangeWith', 'exchangeValue', 'loanAmount', 'loanDate', 'loanFrom', 'loanPaid', 'loanPaidDate', 'commissionAmount', 'commissionPaid', 'commissionPaidDate', 'sellPrice', 'sellLocation', 'buyerName', 'buyerNumber', 'remarks', 'imageUrl', 'reportUrl', 'diagnosticInfo', 'sellDate', 'deviceType']) &&
              data.deviceType in ['iPhone', 'Android', 'AirPods', 'Accessory'] &&
              data.acquisitionType in ['Purchase', 'Exchange', 'Trade-in', 'Gift'] &&
              data.model is string && data.model.size() <= 100 &&
@@ -51,6 +51,14 @@ service cloud.firestore {
              (!('sellerNumber' in data) || (data.sellerNumber is string && data.sellerNumber.size() <= 30)) &&
              (!('exchangeWith' in data) || (data.exchangeWith is string && data.exchangeWith.size() <= 100)) &&
              (!('exchangeValue' in data) || (data.exchangeValue is number && data.exchangeValue >= 0)) &&
+             (!('loanAmount' in data) || (data.loanAmount is number && data.loanAmount >= 0)) &&
+             (!('loanDate' in data) || (data.loanDate is string)) &&
+             (!('loanFrom' in data) || (data.loanFrom is string && data.loanFrom.size() <= 100)) &&
+             (!('loanPaid' in data) || (data.loanPaid is bool)) &&
+             (!('loanPaidDate' in data) || (data.loanPaidDate is string)) &&
+             (!('commissionAmount' in data) || (data.commissionAmount is number && data.commissionAmount >= 0)) &&
+             (!('commissionPaid' in data) || (data.commissionPaid is bool)) &&
+             (!('commissionPaidDate' in data) || (data.commissionPaidDate is string)) &&
              (!('sellPrice' in data) || (data.sellPrice is number && data.sellPrice >= 0)) &&
              (!('sellLocation' in data) || (data.sellLocation is string && data.sellLocation.size() <= 100)) &&
              (!('buyerName' in data) || (data.buyerName is string && data.buyerName.size() <= 100)) &&
@@ -119,13 +127,16 @@ service cloud.firestore {
                           'model', 'serialNumber', 'storageCapacity', 'color', 
                           'batteryHealth', 'buyDate', 'buyLocation',
                           'sellerName', 'sellerNumber', 'physicalCondition', 'remarks',
-                          'imageUrl', 'reportUrl', 'status', 'diagnosticInfo'
+                          'imageUrl', 'reportUrl', 'status', 'diagnosticInfo',
+                          'loanAmount', 'loanDate', 'loanFrom', 'loanPaid', 'loanPaidDate',
+                          'commissionAmount', 'commissionPaid', 'commissionPaidDate'
                         ]) ||
                         // Action: Sell
                         (incoming().status == 'Sold' &&
                          'sellPrice' in incoming() &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'status', 'sellPrice', 'sellDate', 'sellLocation', 'buyerName', 'buyerNumber'
+                           'status', 'sellPrice', 'sellDate', 'sellLocation', 'buyerName', 'buyerNumber',
+                           'commissionAmount'
                          ]))
                       );
                       

@@ -290,6 +290,38 @@ export default function PhoneDetailModal({
     }
   };
 
+  const handleMarkLoanPaid = async () => {
+    if (!confirm('Mark loan as paid to mother?')) return;
+    setIsSaving(true);
+    try {
+      await onUpdate(phone.id, {
+        loanPaid: true,
+        loanPaidDate: todayISO(),
+      });
+      toast.success('Loan marked as paid');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not mark loan paid.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleMarkCommissionPaid = async () => {
+    if (!confirm('Mark commission as paid to mother?')) return;
+    setIsSaving(true);
+    try {
+      await onUpdate(phone.id, {
+        commissionPaid: true,
+        commissionPaidDate: todayISO(),
+      });
+      toast.success('Commission marked as paid');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not mark commission paid.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const handleDeleteDevice = async () => {
     if (!confirm('Delete this device permanently? Its expenses will be deleted too.')) {
       return;
@@ -467,6 +499,41 @@ export default function PhoneDetailModal({
                     />
                   </div>
                 )}
+              <div className="bg-amber-500/5 p-3 rounded-xl border border-amber-500/15 mt-3">
+                <p className="text-[10px] uppercase font-bold text-amber-500/70 mb-1 ml-1">Loan from Mother</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <EditField
+                    label="Loan Amount (रु)"
+                    type="number"
+                    value={editData.loanAmount?.toString() || ''}
+                    onChange={(v: string) =>
+                      setEditData({ ...editData, loanAmount: v ? parseFloat(v) : undefined })
+                    }
+                  />
+                  <EditField
+                    label="Loan Date"
+                    type="date"
+                    value={editData.loanDate || ''}
+                    onChange={(v: string) => setEditData({ ...editData, loanDate: v })}
+                  />
+                </div>
+                <EditField
+                  label="Lender"
+                  value={editData.loanFrom || 'Mother'}
+                  onChange={(v: string) => setEditData({ ...editData, loanFrom: v })}
+                />
+              </div>
+              <div className="bg-amber-500/5 p-3 rounded-xl border border-amber-500/15 mt-3">
+                <p className="text-[10px] uppercase font-bold text-amber-500/70 mb-1 ml-1">Commission to Mother</p>
+                <EditField
+                  label="Commission Amount (रु)"
+                  type="number"
+                  value={editData.commissionAmount?.toString() || ''}
+                  onChange={(v: string) =>
+                    setEditData({ ...editData, commissionAmount: v ? parseFloat(v) : undefined })
+                  }
+                />
+              </div>
               </div>
 
               <div className="p-3 bg-amber-500/5 border border-amber-500/15 rounded-xl">
@@ -574,6 +641,28 @@ export default function PhoneDetailModal({
                     )}
                   </div>
 
+                  {(phone.loanAmount || phone.loanFrom) && (
+                    <div className="bg-amber-500/5 p-3.5 rounded-xl border border-amber-500/15 mt-3">
+                      <p className="text-[10px] uppercase font-bold text-amber-500/70 mb-1">Loan from {phone.loanFrom || 'Mother'}</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <DetailItem icon={<DollarSign className="w-3 h-3" />} label="Amount" value={formatNPR(phone.loanAmount || 0)} />
+                        <DetailItem icon={<Calendar className="w-3 h-3" />} label="Date" value={formatDate(phone.loanDate)} />
+                      </div>
+                      <div className="flex gap-2 mt-2">
+                        <button
+                          onClick={() => handleMarkLoanPaid()}
+                          disabled={phone.loanPaid || isSaving}
+                          className={`flex-1 py-2.5 rounded-xl text-[10px] font-bold uppercase transition-all ${
+                            phone.loanPaid
+                              ? 'bg-emerald-500 text-black'
+                              : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500 hover:text-black'
+                          }`}
+                        >
+                          {phone.loanPaid ? 'Loan Paid ✓' : 'Mark Loan Paid'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {phone.reportUrl && (
                     <a
                       href={phone.reportUrl}
@@ -618,6 +707,29 @@ export default function PhoneDetailModal({
                       <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label="Sold Date" value={formatDate(phone.sellDate)} />
                       <DetailItem icon={<MapPin className="w-3.5 h-3.5" />} label="Location" value={phone.sellLocation || 'N/A'} />
                     </div>
+
+                    {(phone.commissionAmount || phone.commissionPaid) && (
+                      <div className="bg-amber-500/5 p-3.5 rounded-xl border border-amber-500/15 mt-3">
+                        <p className="text-[10px] uppercase font-bold text-amber-500/70 mb-1">Commission to Mother</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <DetailItem icon={<DollarSign className="w-3 h-3" />} label="Amount" value={formatNPR(phone.commissionAmount || 0)} />
+                          <DetailItem icon={<Calendar className="w-3 h-3" />} label="Date" value={formatDate(phone.commissionPaidDate)} />
+                        </div>
+                        <div className="flex gap-2 mt-2">
+                          <button
+                            onClick={() => handleMarkCommissionPaid()}
+                            disabled={phone.commissionPaid || isSaving}
+                            className={`flex-1 py-2.5 rounded-xl text-[10px] font-bold uppercase transition-all ${
+                              phone.commissionPaid
+                                ? 'bg-emerald-500 text-black'
+                                : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500 hover:text-black'
+                            }`}
+                          >
+                            {phone.commissionPaid ? 'Commission Paid ✓' : 'Mark Commission Paid'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="flex gap-2 pt-1">
                       <button

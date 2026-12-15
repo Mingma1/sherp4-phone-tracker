@@ -19,6 +19,7 @@ import {
   Wallet,
   Clock3,
   Battery,
+  DollarSign,
 } from 'lucide-react';
 import { Toaster, toast } from 'react-hot-toast';
 import type { Phone, Expense, Part } from './types';
@@ -43,7 +44,7 @@ import {
 } from './services/firebase';
 import { chunk, compact, createBackup, parseBackup, type BackupPayload } from './lib/backup';
 import { todayISO } from './lib/dates';
-import { formatNPR, summarizeSales, summarizeStock } from './lib/money';
+import { formatNPR, summarizeSales, summarizeStock, summarizeLoans, summarizeCommissions } from './lib/money';
 import { OWNER_EMAIL, isOwnerEmail } from './lib/owner';
 
 const AddPhoneModal = lazy(() => import('./components/AddPhoneModal'));
@@ -156,6 +157,16 @@ export default function App() {
   const stockSummary = useMemo(
     () => summarizeStock(phones, expensesByPhoneId, todayISO()),
     [phones, expensesByPhoneId],
+  );
+
+  const loanSummary = useMemo(
+    () => summarizeLoans(phones),
+    [phones],
+  );
+
+  const commissionSummary = useMemo(
+    () => summarizeCommissions(phones),
+    [phones],
   );
 
   const filteredPhones = useMemo(() => {
@@ -605,6 +616,59 @@ export default function App() {
             </div>
 
             <SalesSummary summary={salesSummary} />
+
+            <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-4 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between px-2">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-white/60 flex items-center gap-2">
+                  <DollarSign className="w-4 h-4 text-amber-400" />
+                  Mother's Loan & Commission
+                </h3>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-white/[0.02] border border-white/10 rounded-xl p-3">
+                  <p className="text-[9px] uppercase font-bold text-amber-300/70 mb-1">
+                    Loans Outstanding
+                  </p>
+                  <p className="text-lg font-bold font-mono text-red-400">
+                    {formatNPR(loanSummary.outstanding)}
+                  </p>
+                  <p className="text-[8px] text-white/30 mt-1">
+                    {loanSummary.paidCount}/{loanSummary.count} paid
+                  </p>
+                </div>
+                <div className="bg-white/[0.02] border border-white/10 rounded-xl p-3">
+                  <p className="text-[9px] uppercase font-bold text-amber-300/70 mb-1">
+                    Commission Owed
+                  </p>
+                  <p className="text-lg font-bold font-mono text-red-400">
+                    {formatNPR(commissionSummary.outstanding)}
+                  </p>
+                  <p className="text-[8px] text-white/30 mt-1">
+                    {commissionSummary.paidCount}/{commissionSummary.count} paid
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 mt-2">
+                <div className="bg-white/[0.02] border border-white/10 rounded-xl p-3">
+                  <p className="text-[9px] uppercase font-bold text-emerald-300/70 mb-1">
+                    Total Loaned
+                  </p>
+                  <p className="text-lg font-bold font-mono text-emerald-400">
+                    {formatNPR(loanSummary.totalLoaned)}
+                  </p>
+                </div>
+                <div className="bg-white/[0.02] border border-white/10 rounded-xl p-3">
+                  <p className="text-[9px] uppercase font-bold text-emerald-300/70 mb-1">
+                    Total Commission
+                  </p>
+                  <p className="text-lg font-bold font-mono text-emerald-400">
+                    {formatNPR(commissionSummary.totalCommission)}
+                  </p>
+                </div>
+              </div>
+            </div>
 
             {soldPhones.length === 0 ? (
               <EmptyState
