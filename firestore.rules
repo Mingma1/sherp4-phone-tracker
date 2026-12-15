@@ -33,10 +33,12 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
     
     function isValidPhone(data) {
-      return data.keys().hasAll(['model', 'imei', 'buyPrice', 'status', 'createdAt']) &&
-             data.keys().hasOnly(['model', 'imei', 'buyPrice', 'status', 'createdAt', 'serialNumber', 'storageCapacity', 'color', 'batteryHealth', 'buyDate', 'buyLocation', 'sellerName', 'sellerNumber', 'sellPrice', 'sellLocation', 'buyerName', 'buyerNumber', 'remarks', 'imageUrl', 'reportUrl', 'diagnosticInfo', 'sellDate']) &&
+      return data.keys().hasAll(['model', 'buyPrice', 'status', 'createdAt', 'deviceType', 'acquisitionType']) &&
+             data.keys().hasOnly(['model', 'imei', 'serialNumber', 'storageCapacity', 'color', 'batteryHealth', 'buyDate', 'buyLocation', 'sellerName', 'sellerNumber', 'acquisitionType', 'exchangeWith', 'exchangeValue', 'sellPrice', 'sellLocation', 'buyerName', 'buyerNumber', 'remarks', 'imageUrl', 'reportUrl', 'diagnosticInfo', 'sellDate', 'deviceType']) &&
+             data.deviceType in ['iPhone', 'Android', 'AirPods', 'Accessory'] &&
+             data.acquisitionType in ['Purchase', 'Exchange', 'Trade-in', 'Gift'] &&
              data.model is string && data.model.size() <= 100 &&
-             data.imei is string && data.imei.size() <= 20 &&
+             (!('imei' in data) || (data.imei is string && data.imei.size() <= 20)) &&
              data.buyPrice is number && data.buyPrice >= 0 &&
              data.status in ['In Stock', 'Sold', 'Personal Use', 'On Sale'] &&
              (!('serialNumber' in data) || (data.serialNumber is string && data.serialNumber.size() <= 50)) &&
@@ -47,6 +49,8 @@ service cloud.firestore {
              (!('buyLocation' in data) || (data.buyLocation is string && data.buyLocation.size() <= 100)) &&
              (!('sellerName' in data) || (data.sellerName is string && data.sellerName.size() <= 100)) &&
              (!('sellerNumber' in data) || (data.sellerNumber is string && data.sellerNumber.size() <= 30)) &&
+             (!('exchangeWith' in data) || (data.exchangeWith is string && data.exchangeWith.size() <= 100)) &&
+             (!('exchangeValue' in data) || (data.exchangeValue is number && data.exchangeValue >= 0)) &&
              (!('sellPrice' in data) || (data.sellPrice is number && data.sellPrice >= 0)) &&
              (!('sellLocation' in data) || (data.sellLocation is string && data.sellLocation.size() <= 100)) &&
              (!('buyerName' in data) || (data.buyerName is string && data.buyerName.size() <= 100)) &&
@@ -66,6 +70,22 @@ service cloud.firestore {
              data.date is string &&
              (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
              exists(/databases/$(database)/documents/phones/$(data.phoneId));
+    }
+
+    function isValidPart(data) {
+      return data.keys().hasAll(['name', 'category', 'condition', 'buyPrice', 'buyDate', 'status', 'createdAt']) &&
+             data.keys().hasOnly(['name', 'category', 'condition', 'sourcePhoneId', 'compatibleModels', 'buyPrice', 'buyDate', 'buyLocation', 'sellerName', 'status', 'imageUrl', 'remarks', 'createdAt', 'updatedAt']) &&
+             data.name is string && data.name.size() <= 100 &&
+             data.category is string && data.category.size() <= 50 &&
+             data.condition is string && data.condition.size() <= 50 &&
+             data.buyPrice is number && data.buyPrice >= 0 &&
+             data.status in ['In Stock', 'Used', 'Reserved', 'Sold', 'Scrapped'] &&
+             (!('sourcePhoneId' in data) || (data.sourcePhoneId is string && data.sourcePhoneId.size() <= 128)) &&
+             (!('buyDate' in data) || (data.buyDate is string)) &&
+             (!('buyLocation' in data) || (data.buyLocation is string && data.buyLocation.size() <= 100)) &&
+             (!('sellerName' in data) || (data.sellerName is string && data.sellerName.size() <= 100)) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
+             (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 5000));
     }
 
     // -------------------------------------------------------------------------
@@ -116,6 +136,13 @@ service cloud.firestore {
       allow get, list: if isOwner();
       allow create: if isOwner() && isValidId(expenseId) && isValidExpense(incoming());
       allow update: if isOwner() && isValidExpense(incoming());
+      allow delete: if isOwner();
+    }
+
+    match /parts/{partId} {
+      allow get, list: if isOwner();
+      allow create: if isOwner() && isValidId(partId) && isValidPart(incoming());
+      allow update: if isOwner() && isValidPart(incoming());
       allow delete: if isOwner();
     }
   }

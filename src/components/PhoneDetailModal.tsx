@@ -25,7 +25,10 @@ import {
   UploadCloud,
   Link as LinkIcon,
   RotateCcw,
-  ReceiptText
+  ReceiptText,
+  RefreshCw,
+  Tag,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { parse3uDump } from '../services/parse3uDump';
 import { uploadPhoneImage } from '../services/imageUpload';
@@ -34,7 +37,7 @@ import { toast } from 'react-hot-toast';
 import { cloudinaryImage } from '../lib/cloudinary';
 import { formatDate, todayISO } from '../lib/dates';
 import { formatNPR } from '../lib/money';
-import type { Phone, Expense } from '../types';
+import type { Phone, Expense, DeviceType, AcquisitionType, Part } from '../types';
 
 interface PhoneDetailModalProps {
   phone: Phone | null;
@@ -47,6 +50,7 @@ interface PhoneDetailModalProps {
   onDeleteExpense: (id: string) => Promise<void>;
   onRevertSale: (id: string) => Promise<void>;
   onShowReceipt: (phone: Phone) => void;
+  onAddPart: (sourcePhoneId?: string) => void;
 }
 
 function normalizeImei(value: string): string {
@@ -68,7 +72,8 @@ export default function PhoneDetailModal({
   onAddExpense,
   onDeleteExpense,
   onRevertSale,
-  onShowReceipt
+  onShowReceipt,
+  onAddPart,
 }: PhoneDetailModalProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isSelling, setIsSelling] = useState(false);
@@ -101,7 +106,7 @@ export default function PhoneDetailModal({
   const phoneId = phone?.id;
   useEffect(() => {
     if (!phone) return;
-    setEditData({ ...phone });
+    setEditData({ ...phone, deviceType: phone.deviceType || 'iPhone', acquisitionType: phone.acquisitionType || 'Purchase' });
     setSellData({
       sellPrice: phone.sellPrice?.toString() || '',
       sellDate: phone.sellDate || todayISO(),
@@ -158,6 +163,7 @@ export default function PhoneDetailModal({
 
   const handleUpdate = async () => {
     const model = (editData.model || '').trim();
+    const deviceType = editData.deviceType || 'iPhone';
     const imei = normalizeImei(editData.imei || '');
     const buyPrice = Number(editData.buyPrice);
 
@@ -165,11 +171,15 @@ export default function PhoneDetailModal({
       toast.error('Enter the device model.');
       return;
     }
-    if (!/^\d{14,17}$/.test(imei)) {
+    // IMEI required only for phones
+    if ((deviceType === 'iPhone' || deviceType === 'Android') && !/^\d{14,17}$/.test(imei)) {
       toast.error('IMEI should be 14–17 digits.');
       return;
     }
-    if (allPhones.some((p) => p.id !== phone.id && normalizeImei(p.imei || '') === imei)) {
+    if (
+      (deviceType === 'iPhone' || deviceType === 'Android') &&
+      allPhones.some((p) => p.id !== phone.id && normalizeImei(p.imei || '') === imei)
+    ) {
       toast.error(`IMEI ${imei} is already used by another device.`);
       return;
     }
@@ -184,9 +194,11 @@ export default function PhoneDetailModal({
 
     const updates: Partial<Phone> = {
       model,
-      imei,
+      deviceType,
+      acquisitionType: editData.acquisitionType || 'Purchase',
       buyPrice,
       buyDate: editData.buyDate,
+      ...((deviceType === 'iPhone' || deviceType === 'Android') ? { imei } : {}),
       serialNumber: blankToUndefined(editData.serialNumber),
       storageCapacity: blankToUndefined(editData.storageCapacity),
       color: blankToUndefined(editData.color),
@@ -194,6 +206,8 @@ export default function PhoneDetailModal({
       buyLocation: blankToUndefined(editData.buyLocation),
       sellerName: blankToUndefined(editData.sellerName),
       sellerNumber: blankToUndefined(editData.sellerNumber),
+      exchangeWith: blankToUndefined(editData.exchangeWith),
+      exchangeValue: editData.exchangeValue !== undefined && editData.exchangeValue !== '' ? Number(editData.exchangeValue) : undefined,
       remarks: blankToUndefined(editData.remarks),
       imageUrl: blankToUndefined(editData.imageUrl),
     };
@@ -392,10 +406,67 @@ export default function PhoneDetailModal({
 
               <div className="grid grid-cols-2 gap-3">
                 <EditField label="Model" value={editData.model || ''} onChange={v => setEditData(p => ({ ...p, model: v }))} />
-                <EditField label="IMEI" value={editData.imei || ''} onChange={v => setEditData(p => ({ ...p, imei: v }))} />
+                {editData.deviceType === 'iPhone' || editData.deviceType === 'Android' ? (
+                  <EditField label="IMEI" value={editData.imei || ''} onChange={v => setEditData(p => ({ ...p, imei: v }))} />
+                ) : (
+                  <EditField label="Serial No" value={editData.serialNumber || ''} onChange={v => setEditData(p => ({ ...p, serialNumber: v }))} />
+                )}
                 <EditField label="Storage" value={editData.storageCapacity || ''} onChange={v => setEditData(p => ({ ...p, storageCapacity: v }))} />
                 <EditField label="Color" value={editData.color || ''} onChange={v => setEditData(p => ({ ...p, color: v }))} />
                 <EditField label="Battery %" type="number" value={editData.batteryHealth?.toString() || ''} onChange={v => setEditData(p => ({ ...p, batteryHealth: v ? parseInt(v) : undefined }))} />
+                <div className="col-span-2">
+                  <p className="text-[10px] uppercase text-white/40 font-black tracking-widest ml-1 mb-1">Device Type</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(['iPhone', 'Android', 'AirPods', 'Accessory'] as const).map(dt => (
+                      <button
+                        key={dt}
+                        onClick={() => setEditData(p => ({ ...p, deviceType: dt }))}
+                        className={`px-3 py-2 rounded-xl text-[10px] font-black uppercase transition-all ${
+                          editData.deviceType === dt
+                            ? 'bg-emerald-500 text-black'
+                            : 'bg-white/5 text-white/40 hover:bg-white/10'
+                        }`}
+                      >
+                        {dt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-[10px] uppercase text-white/40 font-black tracking-widest ml-1 mb-1">How Acquired</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(['Purchase', 'Exchange', 'Trade-in', 'Gift'] as const).map(at => (
+                      <button
+                        key={at}
+                        onClick={() => setEditData(p => ({ ...p, acquisitionType: at }))}
+                        className={`px-3 py-2 rounded-xl text-[10px] font-black uppercase transition-all ${
+                          editData.acquisitionType === at
+                            ? 'bg-blue-500 text-black'
+                            : 'bg-white/5 text-white/40 hover:bg-white/10'
+                        }`}
+                      >
+                        {at}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {(editData.acquisitionType === 'Exchange' || editData.acquisitionType === 'Trade-in') && (
+                  <div className="col-span-2">
+                    <EditField
+                      label="Exchanged With"
+                      value={editData.exchangeWith || ''}
+                      onChange={(v: string) => setEditData({ ...editData, exchangeWith: v })}
+                    />
+                    <EditField
+                      label="Exchange Value (रु)"
+                      type="number"
+                      value={editData.exchangeValue?.toString() || ''}
+                      onChange={(v: string) =>
+                        setEditData({ ...editData, exchangeValue: v ? parseFloat(v) : undefined })
+                      }
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="p-3 bg-amber-500/5 border border-amber-500/15 rounded-xl">
@@ -455,7 +526,8 @@ export default function PhoneDetailModal({
             <>
               {/* Quick specs */}
               <div className="grid grid-cols-2 gap-2.5">
-                <InfoBox label="IMEI" value={phone.imei} />
+                <InfoBox label="Type" value={phone.deviceType || 'iPhone'} />
+                <InfoBox label="IMEI" value={phone.imei || (phone.deviceType === 'iPhone' || phone.deviceType === 'Android' ? 'N/A' : '—')} />
                 <InfoBox label="Serial" value={phone.serialNumber || 'N/A'} />
                 <InfoBox label="Battery" value={`${phone.batteryHealth ?? '??'}%`} />
                 <InfoBox label="Color" value={phone.color || 'N/A'} />
@@ -493,6 +565,13 @@ export default function PhoneDetailModal({
                     <DetailItem icon={<MapPin className="w-3.5 h-3.5" />} label="Location" value={phone.buyLocation || 'N/A'} />
                     <DetailItem icon={<User className="w-3.5 h-3.5" />} label="Seller" value={phone.sellerName || 'N/A'} />
                     <DetailItem icon={<PhoneIcon className="w-3.5 h-3.5" />} label="Contact" value={phone.sellerNumber || 'N/A'} />
+                    <DetailItem icon={<Tag className="w-3.5 h-3.5" />} label="Acquired" value={phone.acquisitionType || 'Purchase'} />
+                    {(phone.acquisitionType === 'Exchange' || phone.acquisitionType === 'Trade-in') && (
+                      <>
+                        <DetailItem icon={<RefreshCw className="w-3.5 h-3.5" />} label="Exchanged With" value={phone.exchangeWith || 'N/A'} />
+                        <DetailItem icon={<DollarSign className="w-3.5 h-3.5" />} label="Exchange Value" value={phone.exchangeValue ? formatNPR(phone.exchangeValue) : 'N/A'} />
+                      </>
+                    )}
                   </div>
 
                   {phone.reportUrl && (
@@ -729,6 +808,18 @@ export default function PhoneDetailModal({
 
           {/* Footer actions */}
           <div className="pt-4 pb-8 flex justify-between items-center px-1">
+            <button
+              onClick={() => onAddPart(phone.id)}
+              disabled={phone.status === 'Sold' || isSaving}
+              className={`p-3 rounded-xl hover:bg-white/10 transition-all border border-white/10 disabled:opacity-50 disabled:cursor-not-allowed ${
+                phone.status === 'Sold' ? 'text-white/20 border-white/20' : 'text-blue-400 border-blue-500/20 hover:text-blue-400 hover:bg-blue-500/5'
+              }`}
+            >
+              <ImageIcon className="w-5 h-5" />
+              <span className="text-[10px] font-bold uppercase tracking-wider">
+                {phone.status === 'Sold' ? 'Parts Unavailable' : 'Harvest Parts'}
+              </span>
+            </button>
             <button
               onClick={handleDeleteDevice}
               disabled={isSaving}

@@ -1,4 +1,4 @@
-import type { Phone, Expense } from '../types';
+import type { Phone, Expense, Part } from '../types';
 import { daysBetween } from './dates';
 
 /** Sum of per-device expenses. */
@@ -105,6 +105,48 @@ export function summarizeStock(
   }
 
   return { count, capital, oldestDays };
+}
+
+/** Summarise parts still held. */
+export interface PartsSummary {
+  count: number;
+  /** Total money tied up in parts. */
+  capital: number;
+  /** Total value of sold parts. */
+  revenue: number;
+  /** Parts still in stock (not sold/scrapped). */
+  inStock: number;
+  /** Parts marked for scrap. */
+  scrapped: number;
+}
+
+export function summarizeParts(
+  parts: Part[],
+): PartsSummary {
+  let count = 0;
+  let capital = 0;
+  let revenue = 0;
+  let inStock = 0;
+  let scrapped = 0;
+
+  for (const part of parts) {
+    count += 1;
+    capital += part.buyPrice || 0;
+    if (part.status === 'Sold') {
+      revenue += part.buyPrice || 0;
+    } else if (part.status === 'In Stock' || part.status === 'Used' || part.status === 'Reserved') {
+      inStock += 1;
+    } else if (part.status === 'Scrapped') {
+      scrapped += 1;
+    }
+  }
+
+  return { count, capital, revenue, inStock, scrapped };
+}
+
+/** Exchange margin: exchange value assigned vs actual buy cost of the item given away. */
+export function exchangeMargin(exchangeValue: number, itemBuyPrice: number): number {
+  return exchangeValue - itemBuyPrice;
 }
 
 /** Format a rupee amount with thousands separators. */

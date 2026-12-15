@@ -18,13 +18,15 @@ import {
   ShieldAlert,
   Wallet,
   Clock3,
+  Battery,
 } from 'lucide-react';
 import { Toaster, toast } from 'react-hot-toast';
-import type { Phone, Expense } from './types';
+import type { Phone, Expense, Part } from './types';
 import PhoneCard from './components/PhoneCard';
 import NavButton from './components/NavButton';
 import ConfirmModal from './components/ConfirmModal';
 import SalesSummary from './components/SalesSummary';
+import PartsInventory from './components/PartsInventory';
 import { useAuth } from './hooks/useAuth';
 import { useFirebaseData } from './hooks/useFirebaseData';
 import {
@@ -67,18 +69,25 @@ function expenseDocument(expense: Expense): Record<string, unknown> {
   return compact(data);
 }
 
+function partDocument(part: Part): Record<string, unknown> {
+  const data = { ...part } as Record<string, unknown>;
+  delete data.id;
+  return compact(data);
+}
+
 export default function App() {
   const { currentUser, loading: authLoading } = useAuth();
   const {
     phones,
     expenses,
+    parts,
     loading: dataLoading,
     error: dataError,
   } = useFirebaseData(currentUser);
 
   const loading = authLoading || dataLoading;
 
-  const [activeTab, setActiveTab] = useState<'inventory' | 'history' | 'settings'>('inventory');
+  const [activeTab, setActiveTab] = useState<'inventory' | 'history' | 'parts' | 'settings'>('inventory');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('All');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -88,6 +97,7 @@ export default function App() {
   const [restorePreview, setRestorePreview] = useState<BackupPayload | null>(null);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
+  const [partSourcePhoneId, setPartSourcePhoneId] = useState<string | null>(null);
   const restoreInputRef = useRef<HTMLInputElement>(null);
 
   // Keep an open detail modal in sync with optimistic edits without letting a
@@ -255,8 +265,33 @@ export default function App() {
     setSelectedPhone(null);
   };
 
+  const handleAddPart = async (part: Omit<Part, 'id' | 'createdAt' | 'updatedAt'>) => {
+    await addDoc(collection(db, 'parts'), {
+      ...compact(part as unknown as Record<string, unknown>),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+  };
+
+  const handleUpdatePart = async (id: string, updates: Partial<Part>) => {
+    const payload: Record<string, unknown> = { updatedAt: Date.now() };
+    for (const [key, value] of Object.entries(updates)) {
+      payload[key] = value === undefined ? deleteField() : value;
+    }
+    await updateDoc(doc(db, 'parts', id), payload);
+  };
+
+  const handleDeletePart = async (id: string) => {
+    await deleteDoc(doc(db, 'parts', id));
+  };
+
+  const handleAddPartFromPhone = (sourcePhoneId?: string) => {
+    setPartSourcePhoneId(sourcePhoneId || null);
+    setActiveTab('parts');
+  };
+
   const handleDownloadBackup = () => {
-    const backup = createBackup(phones, expenses);
+    const backup = createBackup(phones, expenses, parts);
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
@@ -297,8 +332,15 @@ export default function App() {
         );
         await batch.commit();
       }
+      for (const group of chunk(payload.parts || [], 300)) {
+        const batch = writeBatch(db);
+        group.forEach((part) =>
+          batch.set(doc(db, 'parts', part.id), partDocument(part)),
+        );
+        await batch.commit();
+      }
       toast.success(
-        `Restored ${payload.phones.length} device${payload.phones.length === 1 ? '' : 's'} and ${payload.expenses.length} expense${payload.expenses.length === 1 ? '' : 's'}`,
+        `Restored ${payload.phones.length} device${payload.phones.length === 1 ? '' : 's'} and ${payload.expenses.length} expense${payload.expenses.length === 1 ? '' : 's'} and ${payload.parts?.length || 0} part${(payload.parts?.length || 0) === 1 ? '' : 's'}`,
       );
     } catch (err) {
       console.error('Restore failed:', err);
@@ -585,6 +627,14 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === 'parts' && (
+          <PartsInventory
+            parts={parts}
+            initialSourcePhoneId={partSourcePhoneId}
+            onAutoClose={() => setPartSourcePhoneId(null)}
+          />
+        )}
+
         {activeTab === 'settings' && (
           <div className="mt-8 space-y-8 max-w-xl mx-auto">
             <h2 className="text-lg font-bold uppercase tracking-wider text-white/60 px-2">System Configuration</h2>
@@ -681,6 +731,7 @@ export default function App() {
             onDeleteExpense={handleDeleteExpense}
             onRevertSale={handleRevertSale}
             onShowReceipt={setReceiptPhone}
+            onAddPart={handleAddPartFromPhone}
           />
         )}
         {receiptPhone && (
@@ -739,6 +790,12 @@ export default function App() {
             onClick={() => setActiveTab('settings')}
             icon={<Settings className="w-5 h-5" />}
             label="Settings"
+          />
+          <NavButton
+            active={activeTab === 'parts'}
+            onClick={() => setActiveTab('parts')}
+            icon={<Battery className="w-5 h-5" />}
+            label="Parts"
           />
         </div>
       </nav>

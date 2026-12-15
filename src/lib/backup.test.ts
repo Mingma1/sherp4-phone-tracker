@@ -5,6 +5,8 @@ import { createBackup, parseBackup } from './backup';
 const phone: Phone = {
   id: 'phone1',
   createdAt: 1,
+  deviceType: 'iPhone',
+  acquisitionType: 'Purchase',
   model: 'iPhone 15',
   imei: '123456789012345',
   buyPrice: 10000,

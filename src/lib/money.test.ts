@@ -12,6 +12,8 @@ function phone(partial: Partial<Phone>): Phone {
   return {
     id: 'p1',
     createdAt: 1,
+    deviceType: 'iPhone',
+    acquisitionType: 'Purchase',
     model: 'iPhone',
     imei: '123456789012345',
     buyPrice: 1000,

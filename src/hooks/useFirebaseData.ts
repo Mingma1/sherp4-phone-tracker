@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { db, collection, onSnapshot, query, orderBy } from '../services/firebase';
-import type { Phone, Expense } from '../types';
+import type { Phone, Expense, Part } from '../types';
 import type { User } from '../services/firebase';
 
 export function useFirebaseData(currentUser: User | null) {
   const [phones, setPhones] = useState<Phone[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [parts, setParts] = useState<Part[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -15,6 +16,7 @@ export function useFirebaseData(currentUser: User | null) {
     // Firestore's local cache is shared between sessions in the same browser.
     setPhones([]);
     setExpenses([]);
+    setParts([]);
     setError(null);
 
     if (!currentUser) {
@@ -25,14 +27,17 @@ export function useFirebaseData(currentUser: User | null) {
     setLoading(true);
     let unsubscribePhones: (() => void) | undefined;
     let unsubscribeExpenses: (() => void) | undefined;
+    let unsubscribeParts: (() => void) | undefined;
     let active = true;
     let phonesReady = false;
     let expensesReady = false;
+    let partsReady = false;
 
-    const markReady = (source: 'phones' | 'expenses') => {
+    const markReady = (source: 'phones' | 'expenses' | 'parts') => {
       if (source === 'phones') phonesReady = true;
-      else expensesReady = true;
-      if (phonesReady && expensesReady) setLoading(false);
+      else if (source === 'expenses') expensesReady = true;
+      else partsReady = true;
+      if (phonesReady && expensesReady && partsReady) setLoading(false);
     };
 
     try {
@@ -79,6 +84,26 @@ export function useFirebaseData(currentUser: User | null) {
           markReady('expenses');
         },
       );
+
+      const partsQuery = query(collection(db, 'parts'), orderBy('createdAt', 'desc'));
+      unsubscribeParts = onSnapshot(
+        partsQuery,
+        (snapshot) => {
+          if (!active) return;
+          const data = snapshot.docs.map((doc) => ({
+            id: doc.id,
+            ...doc.data(),
+          })) as Part[];
+          setParts(data);
+          markReady('parts');
+        },
+        (err) => {
+          if (!active) return;
+          console.error('Firestore parts error:', err);
+          setError('Could not load parts. Check your connection and try again.');
+          markReady('parts');
+        },
+      );
     } catch (err) {
       console.error('Error setting up listeners:', err);
       setError('Could not start the live data connection.');
@@ -96,8 +121,9 @@ export function useFirebaseData(currentUser: User | null) {
       clearTimeout(fallback);
       if (unsubscribePhones) unsubscribePhones();
       if (unsubscribeExpenses) unsubscribeExpenses();
+      if (unsubscribeParts) unsubscribeParts();
     };
   }, [currentUser]);
 
-  return { phones, expenses, loading, error };
+  return { phones, expenses, parts, loading, error };
 }

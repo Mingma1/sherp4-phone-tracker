@@ -1,4 +1,4 @@
-import type { Phone, Expense } from '../types';
+import type { Phone, Expense, Part } from '../types';
 import { isValidISODate } from './dates';
 
 export interface BackupPayload {
@@ -6,10 +6,12 @@ export interface BackupPayload {
   timestamp: string;
   phones: Phone[];
   expenses: Expense[];
+  parts: Part[];
 }
 
 const PHONE_STATUSES = new Set(['In Stock', 'Sold', 'Personal Use', 'On Sale']);
 const EXPENSE_CATEGORIES = new Set(['Repair', 'Misc']);
+const PART_STATUSES = new Set(['In Stock', 'Used', 'Reserved', 'Sold', 'Scrapped']);
 
 /** Drop undefined values; Firestore rejects them. */
 export function compact<T extends Record<string, unknown>>(value: T): T {
@@ -21,12 +23,13 @@ export function compact<T extends Record<string, unknown>>(value: T): T {
 }
 
 /** Build the JSON payload downloaded from Settings. */
-export function createBackup(phones: Phone[], expenses: Expense[]): BackupPayload {
+export function createBackup(phones: Phone[], expenses: Expense[], parts: Part[] = []): BackupPayload {
   return {
     version: 1,
     timestamp: new Date().toISOString(),
     phones,
     expenses,
+    parts,
   };
 }
 
@@ -60,6 +63,7 @@ export function parseBackup(text: string): BackupPayload {
   if (!root) throw new Error('Backup must be a JSON object.');
   if (!Array.isArray(root.phones)) throw new Error('Backup is missing a phones array.');
   if (!Array.isArray(root.expenses)) throw new Error('Backup is missing an expenses array.');
+  if (!Array.isArray(root.parts)) throw new Error('Backup is missing a parts array.');
 
   const phoneIds = new Set<string>();
   const phones: Phone[] = root.phones.map((entry, index) => {
@@ -158,11 +162,71 @@ export function parseBackup(text: string): BackupPayload {
     };
   });
 
+  const partIds = new Set<string>();
+  const parts: Part[] = root.parts.map((entry, index) => {
+    const row = asRecord(entry);
+    if (!row) throw new Error(`Part #${index + 1} is not an object.`);
+
+    const id = asString(row.id, 128, false);
+    if (!id || !/^[a-zA-Z0-9_-]+$/.test(id)) {
+      throw new Error(`Part #${index + 1} has an invalid document ID.`);
+    }
+    if (partIds.has(id)) throw new Error(`Part #${index + 1} repeats document ID ${id}.`);
+    partIds.add(id);
+
+    const name = asString(row.name, 100, false);
+    if (!name) throw new Error(`Part #${index + 1} is missing a name.`);
+
+    const category = asString(row.category, 50, false);
+    if (!category) throw new Error(`Part #${index + 1} is missing a category.`);
+
+    const condition = asString(row.condition, 50, false);
+    if (!condition) throw new Error(`Part #${index + 1} is missing a condition.`);
+
+    if (typeof row.buyPrice !== 'number' || !Number.isFinite(row.buyPrice) || row.buyPrice < 0) {
+      throw new Error(`Part #${index + 1} has an invalid buy price.`);
+    }
+
+    const status = String(row.status);
+    if (!PART_STATUSES.has(status)) {
+      throw new Error(`Part #${index + 1} has an unknown status "${status}".`);
+    }
+
+    const createdAt =
+      typeof row.createdAt === 'number' && Number.isFinite(row.createdAt) && row.createdAt > 0
+        ? row.createdAt
+        : Date.now();
+
+    const part: Part = {
+      ...(row as unknown as Part),
+      id,
+      name,
+      category,
+      condition,
+      buyPrice: row.buyPrice,
+      status: status as Part['status'],
+      createdAt,
+    };
+
+    if (part.buyDate && !isValidISODate(part.buyDate)) {
+      throw new Error(`Part #${index + 1} has an invalid buy date.`);
+    }
+
+    if (part.sourcePhoneId && !partIds.has(part.sourcePhoneId) && !phoneIds.has(part.sourcePhoneId)) {
+      throw new Error(
+        `Part #${index + 1} references a source phone that is not in this backup.`,
+      );
+    }
+
+    return part;
+  });
+
   return {
     version: 1,
     timestamp: typeof root.timestamp === 'string' ? root.timestamp : new Date().toISOString(),
     phones,
     expenses,
+    parts,
   };
 }
 

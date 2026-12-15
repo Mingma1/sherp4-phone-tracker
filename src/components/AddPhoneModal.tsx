@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { parse3uDump } from '../services/parse3uDump';
 import { motion, AnimatePresence } from 'motion/react';
-import { Phone } from '../types';
+import { Phone, DeviceType, AcquisitionType } from '../types';
 import { uploadPhoneImage } from '../services/imageUpload';
 import { todayISO } from '../lib/dates';
 import { toast } from 'react-hot-toast';
@@ -35,6 +35,8 @@ function normalizeImei(value: string): string {
 
 function emptyForm(): Partial<Phone> {
   return {
+    deviceType: 'iPhone',
+    acquisitionType: 'Purchase',
     status: 'In Stock',
     buyDate: todayISO(),
   };
@@ -53,6 +55,8 @@ export default function AddPhoneModal({
   const [isSaving, setIsSaving] = useState(false);
 
   const [formData, setFormData] = useState<Partial<Phone>>(emptyForm);
+  const [deviceType, setDeviceType] = useState<DeviceType>('iPhone');
+  const [acquisitionType, setAcquisitionType] = useState<AcquisitionType>('Purchase');
 
   // Start every new device from a clean form. Without this, the previous
   // device's IMEI, price, and photo leak into the next entry.
@@ -60,6 +64,8 @@ export default function AddPhoneModal({
     if (!isOpen) return;
     setStep(1);
     setFormData(emptyForm());
+    setDeviceType('iPhone');
+    setAcquisitionType('Purchase');
     setShowRawDumpInput(false);
     setRawDumpText('');
     setIsUploading(false);
@@ -108,12 +114,16 @@ export default function AddPhoneModal({
     const model = (formData.model || '').trim();
     if (!model) return 'Enter the device model.';
 
-    const imei = normalizeImei(formData.imei || '');
-    if (!imei) return 'Enter the IMEI. It is required to identify the device.';
-    if (!/^\d{14,17}$/.test(imei)) return 'IMEI should be 14–17 digits.';
-    if (existingPhones.some((p) => normalizeImei(p.imei || '') === imei)) {
-      return `IMEI ${imei} is already in your inventory.`;
+    // IMEI required only for phones, not AirPods/Accessories
+    if (deviceType === 'iPhone' || deviceType === 'Android') {
+      const imei = normalizeImei(formData.imei || '');
+      if (!imei) return 'Enter the IMEI. It is required to identify the device.';
+      if (!/^\d{14,17}$/.test(imei)) return 'IMEI should be 14–17 digits.';
+      if (existingPhones.some((p) => normalizeImei(p.imei || '') === imei)) {
+        return `IMEI ${imei} is already in your inventory.`;
+      }
     }
+
     return null;
   };
 
@@ -145,8 +155,13 @@ export default function AddPhoneModal({
     setIsSaving(true);
     const finalData = {
       ...formData,
+      deviceType,
+      acquisitionType,
       model: (formData.model || '').trim(),
-      imei: normalizeImei(formData.imei || ''),
+      // IMEI only for phones; AirPods/Accessories use serialNumber instead
+      ...(deviceType === 'iPhone' || deviceType === 'Android'
+        ? { imei: normalizeImei(formData.imei || '') }
+        : {}),
       status: formData.status || 'In Stock',
     };
 
@@ -243,7 +258,45 @@ export default function AddPhoneModal({
 
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-black uppercase tracking-[0.2em] text-white/20 ml-1">Device Specifications</h3>
+                  <h3 className="text-sm font-black uppercase tracking-[0.2em] text-white/20 ml-1">Device Type</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {(['iPhone', 'Android', 'AirPods', 'Accessory'] as const).map(dt => (
+                      <button
+                        key={dt}
+                        onClick={() => setDeviceType(dt)}
+                        className={`px-3 py-2 rounded-xl text-[10px] font-black uppercase transition-all ${
+                          deviceType === dt
+                            ? 'bg-emerald-500 text-black'
+                            : 'bg-white/5 text-white/40 hover:bg-white/10'
+                        }`}
+                      >
+                        {dt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black uppercase tracking-[0.2em] text-white/20 ml-1">How Acquired</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {(['Purchase', 'Exchange', 'Trade-in', 'Gift'] as const).map(at => (
+                      <button
+                        key={at}
+                        onClick={() => setAcquisitionType(at)}
+                        className={`px-3 py-2 rounded-xl text-[10px] font-black uppercase transition-all ${
+                          acquisitionType === at
+                            ? 'bg-blue-500 text-black'
+                            : 'bg-white/5 text-white/40 hover:bg-white/10'
+                        }`}
+                      >
+                        {at}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black uppercase tracking-[0.2em] text-white/20 ml-1">3uTools Auto-Fill</h3>
                   <button
                     onClick={() => setShowRawDumpInput(s => !s)}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-xl text-[10px] font-black uppercase tracking-wider hover:bg-emerald-500/20 transition-colors cursor-pointer"
@@ -273,8 +326,11 @@ export default function AddPhoneModal({
 
                 <div className="grid grid-cols-2 gap-4">
                   <Field label="Model" value={formData.model} onChange={v => setFormData(p => ({ ...p, model: v }))} placeholder="e.g. iPhone 15 Pro" />
-                  <Field label="IMEI" value={formData.imei} onChange={v => setFormData(p => ({ ...p, imei: v }))} placeholder="15 Digit Number" />
-                  <Field label="Serial No" value={formData.serialNumber} onChange={v => setFormData(p => ({ ...p, serialNumber: v }))} />
+                  {deviceType === 'iPhone' || deviceType === 'Android' ? (
+                    <Field label="IMEI" value={formData.imei} onChange={v => setFormData(p => ({ ...p, imei: v }))} placeholder="15 Digit Number" />
+                  ) : (
+                    <Field label="Serial No" value={formData.serialNumber} onChange={v => setFormData(p => ({ ...p, serialNumber: v }))} />
+                  )}
                   <Field label="Storage" value={formData.storageCapacity} onChange={v => setFormData(p => ({ ...p, storageCapacity: v }))} placeholder="e.g. 256GB" />
                   <Field label="Battery Health" value={formData.batteryHealth?.toString()} onChange={v => setFormData(p => ({ ...p, batteryHealth: v ? parseInt(v) : undefined }))} type="number" />
                   <Field label="Color" value={formData.color} onChange={v => setFormData(p => ({ ...p, color: v }))} />
@@ -298,6 +354,16 @@ export default function AddPhoneModal({
                   </div>
                 </div>
               </InputGroup>
+
+              {(acquisitionType === 'Exchange' || acquisitionType === 'Trade-in') && (
+                <div className="bg-white/[0.02] border border-white/5 p-6 rounded-3xl">
+                  <p className="text-[10px] uppercase text-white/20 font-black tracking-widest mb-4">Exchange Details</p>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Field label="Exchanged With" value={formData.exchangeWith} onChange={v => setFormData(p => ({ ...p, exchangeWith: v }))} placeholder="e.g. iPhone 12" />
+                    <Field label="Exchange Value" value={formData.exchangeValue?.toString()} onChange={v => setFormData(p => ({ ...p, exchangeValue: v ? parseFloat(v) : undefined }))} type="number" />
+                  </div>
+                </div>
+              )}
 
               <div className="bg-white/[0.02] border border-white/5 p-6 rounded-3xl">
                 <p className="text-[10px] uppercase text-white/20 font-black tracking-widest mb-4">Initial Condition / Remarks</p>
