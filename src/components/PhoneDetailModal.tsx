@@ -446,9 +446,17 @@ export default function PhoneDetailModal({
                 ) : (
                   <EditField label="Serial No" value={editData.serialNumber || ''} onChange={v => setEditData(p => ({ ...p, serialNumber: v }))} />
                 )}
-                <EditField label="Storage" value={editData.storageCapacity || ''} onChange={v => setEditData(p => ({ ...p, storageCapacity: v }))} />
-                <EditField label="Color" value={editData.color || ''} onChange={v => setEditData(p => ({ ...p, color: v }))} />
-                <EditField label="Battery %" type="number" value={editData.batteryHealth?.toString() || ''} onChange={v => setEditData(p => ({ ...p, batteryHealth: v ? parseInt(v) : undefined }))} />
+                {editData.deviceType === 'iPhone' || editData.deviceType === 'Android' ? (
+                  <>
+                    <EditField label="Storage" value={editData.storageCapacity || ''} onChange={v => setEditData(p => ({ ...p, storageCapacity: v }))} />
+                    <EditField label="Color" value={editData.color || ''} onChange={v => setEditData(p => ({ ...p, color: v }))} />
+                    <EditField label="Battery %" type="number" value={editData.batteryHealth?.toString() || ''} onChange={v => setEditData(p => ({ ...p, batteryHealth: v ? parseInt(v) : undefined }))} />
+                  </>
+                ) : (
+                  <>
+                    <EditField label="Color" value={editData.color || ''} onChange={v => setEditData(p => ({ ...p, color: v }))} />
+                  </>
+                )}
                 <div className="col-span-2">
                   <p className="text-[10px] uppercase text-white/40 font-black tracking-widest ml-1 mb-1">Device Type</p>
                   <div className="flex flex-wrap gap-2">

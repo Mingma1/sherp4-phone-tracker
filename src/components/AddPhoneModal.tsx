@@ -327,12 +327,14 @@ export default function AddPhoneModal({
                 <div className="grid grid-cols-2 gap-4">
                   <Field label="Model" value={formData.model} onChange={v => setFormData(p => ({ ...p, model: v }))} placeholder="e.g. iPhone 15 Pro" />
                   {deviceType === 'iPhone' || deviceType === 'Android' ? (
-                    <Field label="IMEI" value={formData.imei} onChange={v => setFormData(p => ({ ...p, imei: v }))} placeholder="15 Digit Number" />
+                    <>
+                      <Field label="IMEI" value={formData.imei} onChange={v => setFormData(p => ({ ...p, imei: v }))} placeholder="15 Digit Number" />
+                      <Field label="Storage" value={formData.storageCapacity} onChange={v => setFormData(p => ({ ...p, storageCapacity: v }))} placeholder="e.g. 256GB" />
+                      <Field label="Battery Health" value={formData.batteryHealth?.toString()} onChange={v => setFormData(p => ({ ...p, batteryHealth: v ? parseInt(v) : undefined }))} type="number" />
+                    </>
                   ) : (
-                    <Field label="Serial No" value={formData.serialNumber} onChange={v => setFormData(p => ({ ...p, serialNumber: v }))} />
+                    <Field label="Serial No" value={formData.serialNumber} onChange={v => setFormData(p => ({ ...p, serialNumber: v }))} placeholder="e.g. AirPods Pro" />
                   )}
-                  <Field label="Storage" value={formData.storageCapacity} onChange={v => setFormData(p => ({ ...p, storageCapacity: v }))} placeholder="e.g. 256GB" />
-                  <Field label="Battery Health" value={formData.batteryHealth?.toString()} onChange={v => setFormData(p => ({ ...p, batteryHealth: v ? parseInt(v) : undefined }))} type="number" />
                   <Field label="Color" value={formData.color} onChange={v => setFormData(p => ({ ...p, color: v }))} />
                 </div>
               </div>

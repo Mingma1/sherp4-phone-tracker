@@ -120,7 +120,11 @@ service cloud.firestore {
       allow update: if isOwner() &&
                       isValidPhone(incoming()) &&
                       incoming().createdAt == existing().createdAt &&
-                      incoming().imei == existing().imei &&
+                      (
+                        // IMEI must match if present on both sides; allow missing IMEI (e.g. AirPods)
+                        (!('imei' in incoming()) && !('imei' in existing())) ||
+                        incoming().imei == existing().imei
+                      ) &&
                       (
                         // Action: Update details/Edit (buyPrice is immutable)
                         incoming().diff(existing()).affectedKeys().hasOnly([
