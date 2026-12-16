@@ -35,11 +35,6 @@ export interface Phone {
   loanPaid?: boolean;
   loanPaidDate?: string;
 
-  // Commission owed to mother (after sale)
-  commissionAmount?: number;
-  commissionPaid?: boolean;
-  commissionPaidDate?: string;
-  
   // Sell Info
   sellPrice?: number;
   sellDate?: string;

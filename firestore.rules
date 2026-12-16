@@ -39,6 +39,8 @@ service cloud.firestore {
                'buyPrice', 'buyDate', 'buyLocation', 'sellerName', 'sellerNumber',
                'acquisitionType', 'exchangeWith', 'exchangeValue',
                'loanAmount', 'loanDate', 'loanFrom', 'loanPaid', 'loanPaidDate',
+               // Legacy keys: the commission feature was removed, but old backups
+               // and documents still carry these, so creating from one must not fail.
                'commissionAmount', 'commissionPaid', 'commissionPaidDate',
                'sellPrice', 'sellDate', 'sellLocation', 'buyerName', 'buyerNumber',
                'physicalCondition', 'status', 'imageUrl', 'reportUrl', 'remarks', 'diagnosticInfo',
@@ -67,9 +69,6 @@ service cloud.firestore {
              (!('loanFrom' in data) || (data.loanFrom is string && data.loanFrom.size() <= 100)) &&
              (!('loanPaid' in data) || (data.loanPaid is bool)) &&
              (!('loanPaidDate' in data) || (data.loanPaidDate is string)) &&
-             (!('commissionAmount' in data) || (data.commissionAmount is number && data.commissionAmount >= 0)) &&
-             (!('commissionPaid' in data) || (data.commissionPaid is bool)) &&
-             (!('commissionPaidDate' in data) || (data.commissionPaidDate is string)) &&
              (!('sellPrice' in data) || (data.sellPrice is number && data.sellPrice >= 0)) &&
              (!('sellDate' in data) || (data.sellDate is string)) &&
              (!('sellLocation' in data) || (data.sellLocation is string && data.sellLocation.size() <= 100)) &&

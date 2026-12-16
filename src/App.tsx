@@ -44,7 +44,7 @@ import {
 } from './services/firebase';
 import { chunk, compact, createBackup, parseBackup, type BackupPayload } from './lib/backup';
 import { todayISO } from './lib/dates';
-import { formatNPR, summarizeSales, summarizeStock, summarizeLoans, summarizeCommissions } from './lib/money';
+import { formatNPR, summarizeSales, summarizeStock, summarizeLoans } from './lib/money';
 import { OWNER_EMAIL, isOwnerEmail } from './lib/owner';
 import { logWriteFailure } from './lib/firestoreErrors';
 
@@ -162,11 +162,6 @@ export default function App() {
 
   const loanSummary = useMemo(
     () => summarizeLoans(phones),
-    [phones],
-  );
-
-  const commissionSummary = useMemo(
-    () => summarizeCommissions(phones),
     [phones],
   );
 
@@ -625,53 +620,38 @@ export default function App() {
               <div className="flex items-center justify-between px-2">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-white/60 flex items-center gap-2">
                   <DollarSign className="w-4 h-4 text-amber-400" />
-                  Mother's Loan & Commission
+                  Money Borrowed
                 </h3>
+                <span className="text-[10px] font-mono text-white/30">
+                  {loanSummary.paidCount}/{loanSummary.count} repaid
+                </span>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-white/[0.02] border border-white/10 rounded-xl p-3">
                   <p className="text-[9px] uppercase font-bold text-amber-300/70 mb-1">
-                    Loans Outstanding
+                    Still Owed
                   </p>
                   <p className="text-lg font-bold font-mono text-red-400">
                     {formatNPR(loanSummary.outstanding)}
                   </p>
-                  <p className="text-[8px] text-white/30 mt-1">
-                    {loanSummary.paidCount}/{loanSummary.count} paid
-                  </p>
                 </div>
-                <div className="bg-white/[0.02] border border-white/10 rounded-xl p-3">
-                  <p className="text-[9px] uppercase font-bold text-amber-300/70 mb-1">
-                    Commission Owed
-                  </p>
-                  <p className="text-lg font-bold font-mono text-red-400">
-                    {formatNPR(commissionSummary.outstanding)}
-                  </p>
-                  <p className="text-[8px] text-white/30 mt-1">
-                    {commissionSummary.paidCount}/{commissionSummary.count} paid
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 mt-2">
                 <div className="bg-white/[0.02] border border-white/10 rounded-xl p-3">
                   <p className="text-[9px] uppercase font-bold text-emerald-300/70 mb-1">
-                    Total Loaned
+                    Total Borrowed
                   </p>
                   <p className="text-lg font-bold font-mono text-emerald-400">
                     {formatNPR(loanSummary.totalLoaned)}
                   </p>
                 </div>
-                <div className="bg-white/[0.02] border border-white/10 rounded-xl p-3">
-                  <p className="text-[9px] uppercase font-bold text-emerald-300/70 mb-1">
-                    Total Commission
-                  </p>
-                  <p className="text-lg font-bold font-mono text-emerald-400">
-                    {formatNPR(commissionSummary.totalCommission)}
-                  </p>
-                </div>
               </div>
+
+              {loanSummary.outstanding > 0 && (
+                <p className="text-[10px] text-white/30 px-2 leading-relaxed">
+                  Outstanding balances are per device — open a device and tap
+                  “Mark Loan Paid” once it is settled.
+                </p>
+              )}
             </div>
 
             {soldPhones.length === 0 ? (

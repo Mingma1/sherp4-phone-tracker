@@ -93,7 +93,6 @@ export default function PhoneDetailModal({
     sellLocation: '',
     buyerName: '',
     buyerNumber: '',
-    commissionAmount: '',
   });
 
   // Separate state for expense form — never pollutes editData
@@ -115,7 +114,6 @@ export default function PhoneDetailModal({
       sellLocation: phone.sellLocation || '',
       buyerName: phone.buyerName || '',
       buyerNumber: phone.buyerNumber || '',
-      commissionAmount: phone.commissionAmount?.toString() || '',
     });
     setExpenseForm({ category: 'Repair', amount: '', description: '' });
     setIsEditing(false);
@@ -267,7 +265,6 @@ export default function PhoneDetailModal({
         sellLocation: blankToUndefined(sellData.sellLocation),
         buyerName: sellData.buyerName.trim(),
         buyerNumber: blankToUndefined(sellData.buyerNumber),
-        commissionAmount: sellData.commissionAmount ? parseFloat(sellData.commissionAmount) : undefined,
         status: 'Sold',
       });
       toast.success('Sale recorded');
@@ -305,22 +302,6 @@ export default function PhoneDetailModal({
       toast.success('Loan marked as paid');
     } catch (err) {
       toast.error(firestoreErrorMessage(err, 'Could not mark loan paid.'));
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleMarkCommissionPaid = async () => {
-    if (!confirm('Mark commission as paid to mother?')) return;
-    setIsSaving(true);
-    try {
-      await onUpdate(phone.id, {
-        commissionPaid: true,
-        commissionPaidDate: todayISO(),
-      });
-      toast.success('Commission marked as paid');
-    } catch (err) {
-      toast.error(firestoreErrorMessage(err, 'Could not mark commission paid.'));
     } finally {
       setIsSaving(false);
     }
@@ -535,17 +516,6 @@ export default function PhoneDetailModal({
                   onChange={(v: string) => setEditData({ ...editData, loanFrom: v })}
                 />
               </div>
-              <div className="bg-amber-500/5 p-3 rounded-xl border border-amber-500/15 mt-3">
-                <p className="text-[10px] uppercase font-bold text-amber-500/70 mb-1 ml-1">Commission to Mother</p>
-                <EditField
-                  label="Commission Amount (रु)"
-                  type="number"
-                  value={editData.commissionAmount?.toString() || ''}
-                  onChange={(v: string) =>
-                    setEditData({ ...editData, commissionAmount: v ? parseFloat(v) : undefined })
-                  }
-                />
-              </div>
               </div>
 
               <div className="p-3 bg-amber-500/5 border border-amber-500/15 rounded-xl">
@@ -720,29 +690,6 @@ export default function PhoneDetailModal({
                       <DetailItem icon={<MapPin className="w-3.5 h-3.5" />} label="Location" value={phone.sellLocation || 'N/A'} />
                     </div>
 
-                    {(phone.commissionAmount || phone.commissionPaid) && (
-                      <div className="bg-amber-500/5 p-3.5 rounded-xl border border-amber-500/15 mt-3">
-                        <p className="text-[10px] uppercase font-bold text-amber-500/70 mb-1">Commission to Mother</p>
-                        <div className="grid grid-cols-2 gap-2">
-                          <DetailItem icon={<DollarSign className="w-3 h-3" />} label="Amount" value={formatNPR(phone.commissionAmount || 0)} />
-                          <DetailItem icon={<Calendar className="w-3 h-3" />} label="Date" value={formatDate(phone.commissionPaidDate)} />
-                        </div>
-                        <div className="flex gap-2 mt-2">
-                          <button
-                            onClick={() => handleMarkCommissionPaid()}
-                            disabled={phone.commissionPaid || isSaving}
-                            className={`flex-1 py-2.5 rounded-xl text-[10px] font-bold uppercase transition-all ${
-                              phone.commissionPaid
-                                ? 'bg-emerald-500 text-black'
-                                : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500 hover:text-black'
-                            }`}
-                          >
-                            {phone.commissionPaid ? 'Commission Paid ✓' : 'Mark Commission Paid'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
                     <div className="flex gap-2 pt-1">
                       <button
                         onClick={() => onShowReceipt(phone)}
@@ -770,7 +717,6 @@ export default function PhoneDetailModal({
                     <EditField label="Buyer Name" value={sellData.buyerName} onChange={v => setSellData(p => ({ ...p, buyerName: v }))} icon={<User className="w-3.5 h-3.5" />} />
                     <EditField label="Buyer Number" value={sellData.buyerNumber} onChange={v => setSellData(p => ({ ...p, buyerNumber: v }))} icon={<PhoneIcon className="w-3.5 h-3.5" />} />
                     <EditField label="Sell Location" value={sellData.sellLocation} onChange={v => setSellData(p => ({ ...p, sellLocation: v }))} icon={<MapPin className="w-3.5 h-3.5" />} />
-                    <EditField label="Commission to Mother (रु)" type="number" value={sellData.commissionAmount?.toString() || '1000'} onChange={v => setSellData(p => ({ ...p, commissionAmount: v ? parseFloat(v) : 1000 }))} />
 
                     <div className="flex gap-2 pt-2">
                       <button onClick={() => setIsSelling(false)} disabled={isSaving} className="flex-1 py-3.5 bg-white/5 rounded-xl font-bold uppercase text-[10px] tracking-widest hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Cancel</button>

@@ -190,39 +190,3 @@ export function summarizeLoans(phones: Phone[]): LoanSummary {
     paidCount,
   };
 }
-
-/** Summary of commissions owed to mother. */
-export interface CommissionSummary {
-  totalCommission: number;
-  totalPaid: number;
-  outstanding: number;
-  count: number;
-  paidCount: number;
-}
-
-/** Summarise all commissions owed to mother (only on sold phones). */
-export function summarizeCommissions(phones: Phone[]): CommissionSummary {
-  let totalCommission = 0;
-  let totalPaid = 0;
-  let count = 0;
-  let paidCount = 0;
-
-  for (const phone of phones) {
-    if (phone.status === 'Sold' && phone.commissionAmount && phone.commissionAmount > 0) {
-      count += 1;
-      totalCommission += phone.commissionAmount;
-      if (phone.commissionPaid) {
-        paidCount += 1;
-        totalPaid += phone.commissionAmount;
-      }
-    }
-  }
-
-  return {
-    totalCommission,
-    totalPaid,
-    outstanding: totalCommission - totalPaid,
-    count,
-    paidCount,
-  };
-}
