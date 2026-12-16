@@ -37,6 +37,7 @@ import { toast } from 'react-hot-toast';
 import { cloudinaryImage } from '../lib/cloudinary';
 import { formatDate, todayISO } from '../lib/dates';
 import { formatNPR } from '../lib/money';
+import { firestoreErrorMessage } from '../lib/firestoreErrors';
 import type { Phone, Expense, DeviceType, AcquisitionType, Part } from '../types';
 
 interface PhoneDetailModalProps {
@@ -237,7 +238,7 @@ export default function PhoneDetailModal({
       toast.success('Changes saved');
       setIsEditing(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not save changes.');
+      toast.error(firestoreErrorMessage(err, 'Could not save changes.'));
     } finally {
       setIsSaving(false);
     }
@@ -272,7 +273,7 @@ export default function PhoneDetailModal({
       toast.success('Sale recorded');
       setIsSelling(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not record the sale.');
+      toast.error(firestoreErrorMessage(err, 'Could not record the sale.'));
     } finally {
       setIsSaving(false);
     }
@@ -287,7 +288,7 @@ export default function PhoneDetailModal({
       await onRevertSale(phone.id);
       toast.success('Sale reverted');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not revert the sale.');
+      toast.error(firestoreErrorMessage(err, 'Could not revert the sale.'));
     } finally {
       setIsReverting(false);
     }
@@ -303,7 +304,7 @@ export default function PhoneDetailModal({
       });
       toast.success('Loan marked as paid');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not mark loan paid.');
+      toast.error(firestoreErrorMessage(err, 'Could not mark loan paid.'));
     } finally {
       setIsSaving(false);
     }
@@ -319,7 +320,7 @@ export default function PhoneDetailModal({
       });
       toast.success('Commission marked as paid');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not mark commission paid.');
+      toast.error(firestoreErrorMessage(err, 'Could not mark commission paid.'));
     } finally {
       setIsSaving(false);
     }
@@ -334,7 +335,7 @@ export default function PhoneDetailModal({
       await onDelete(phone.id);
       toast.success('Device deleted');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not delete the device.');
+      toast.error(firestoreErrorMessage(err, 'Could not delete the device.'));
     } finally {
       setIsSaving(false);
     }
@@ -869,7 +870,7 @@ export default function PhoneDetailModal({
                               setExpenseForm({ category: 'Repair', amount: '', description: '' });
                               setShowExpenses(false);
                             } catch (err) {
-                              toast.error(err instanceof Error ? err.message : 'Could not add the expense.');
+                              toast.error(firestoreErrorMessage(err, 'Could not add the expense.'));
                             } finally {
                               setIsSaving(false);
                             }

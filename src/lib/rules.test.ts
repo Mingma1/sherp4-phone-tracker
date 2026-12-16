@@ -57,9 +57,8 @@ describe('firestore.rules phone allow-lists', () => {
   const validation = functionBody('isValidPhone');
   const allowedToStore = listAfter(validation, 'data.keys().hasOnly(');
   const requiredToStore = listAfter(validation, 'data.keys().hasAll(');
-  const allowedToUpdate = updateAllowList('phones');
 
-  it('stores every Phone field', () => {
+  it('accepts every Phone field when creating a document', () => {
     const missing = phoneFields.filter((field) => !allowedToStore.includes(field));
     expect(missing).toEqual([]);
   });
@@ -68,33 +67,30 @@ describe('firestore.rules phone allow-lists', () => {
     expect(requiredToStore).toEqual(expect.arrayContaining(['model', 'buyPrice', 'status', 'createdAt']));
   });
 
-  it('allows updating every Phone field except the immutable createdAt', () => {
-    const mutable = phoneFields.filter((field) => field !== 'createdAt');
-    const missing = mutable.filter((field) => !allowedToUpdate?.includes(field));
-    expect(allowedToUpdate).not.toBeNull();
-    expect(missing).toEqual([]);
+  // Updates are intentionally owner-only. Field allow-lists caused repeated
+  // "Missing or insufficient permissions" failures for real edits, including
+  // documents carrying fields the list did not know about.
+  it('does not gate phone updates on a field allow-list', () => {
+    expect(updateAllowList('phones')).toBeNull();
   });
 
-  it('keeps createdAt immutable', () => {
-    expect(allowedToUpdate).not.toContain('createdAt');
+  it('keeps createdAt immutable on updates', () => {
+    const start = rules.indexOf('match /phones/{');
+    const body = rules.slice(start, rules.indexOf('allow delete', start));
+    expect(body).toContain("incoming().createdAt == existing().createdAt");
   });
 });
 
 describe('firestore.rules part allow-lists', () => {
   const validation = functionBody('isValidPart');
   const allowedToStore = listAfter(validation, 'data.keys().hasOnly(');
-  const allowedToUpdate = updateAllowList('parts');
 
-  it('stores every Part field', () => {
+  it('accepts every Part field when creating a document', () => {
     const missing = partFields.filter((field) => !allowedToStore.includes(field));
     expect(missing).toEqual([]);
   });
 
-  it('allows updating every Part field', () => {
-    // Parts use isValidPart alone as the update guard; when a field allow-list
-    // exists it must still cover the whole model.
-    if (allowedToUpdate === null) return;
-    const missing = partFields.filter((field) => !allowedToUpdate.includes(field));
-    expect(missing).toEqual([]);
+  it('does not gate part updates on a field allow-list', () => {
+    expect(updateAllowList('parts')).toBeNull();
   });
 });

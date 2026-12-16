@@ -46,6 +46,7 @@ import { chunk, compact, createBackup, parseBackup, type BackupPayload } from '.
 import { todayISO } from './lib/dates';
 import { formatNPR, summarizeSales, summarizeStock, summarizeLoans, summarizeCommissions } from './lib/money';
 import { OWNER_EMAIL, isOwnerEmail } from './lib/owner';
+import { logWriteFailure } from './lib/firestoreErrors';
 
 const AddPhoneModal = lazy(() => import('./components/AddPhoneModal'));
 const PhoneDetailModal = lazy(() => import('./components/PhoneDetailModal'));
@@ -227,7 +228,10 @@ export default function App() {
       payload[key] = value === undefined ? deleteField() : value;
     }
 
-    await updateDoc(doc(db, 'phones', id), payload);
+    await updateDoc(doc(db, 'phones', id), payload).catch((error) => {
+      logWriteFailure('phone update', error, { phoneId: id, fields: Object.keys(payload).sort() });
+      throw error;
+    });
 
     setSelectedPhone((previous) => {
       if (!previous || previous.id !== id) return previous;

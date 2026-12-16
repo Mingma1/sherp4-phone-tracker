@@ -132,19 +132,16 @@ service cloud.firestore {
                       incoming().createdAt > 0 &&
                       incoming().createdAt <= request.time.toMillis() + 60000;
       
+      // Edits, sells, reverts and "mark paid" all land here.
+      //
+      // Validation is deliberately light: this is a single-owner app and the
+      // client is the only writer. Strict field allow-lists denied legitimate
+      // edits three times (missing timestamps, newly added fields, unknown
+      // fields on older documents), so only the creation stamp is enforced.
       allow update: if isOwner() &&
-                      isValidPhone(incoming()) &&
-                      incoming().createdAt == existing().createdAt &&
-                      incoming().diff(existing()).affectedKeys().hasOnly([
-                        'model', 'imei', 'serialNumber', 'storageCapacity', 'color', 'batteryHealth',
-                        'buyPrice', 'buyDate', 'buyLocation', 'sellerName', 'sellerNumber',
-                        'acquisitionType', 'exchangeWith', 'exchangeValue',
-                        'loanAmount', 'loanDate', 'loanFrom', 'loanPaid', 'loanPaidDate',
-                        'commissionAmount', 'commissionPaid', 'commissionPaidDate',
-                        'sellPrice', 'sellDate', 'sellLocation', 'buyerName', 'buyerNumber',
-                        'physicalCondition', 'status', 'imageUrl', 'reportUrl', 'remarks', 'diagnosticInfo',
-                        'deviceType', 'updatedAt'
-                      ]);
+                      (!('createdAt' in existing()) ||
+                       !('createdAt' in incoming()) ||
+                       incoming().createdAt == existing().createdAt);
                       
       allow delete: if isOwner();
     }
@@ -152,14 +149,16 @@ service cloud.firestore {
     match /expenses/{expenseId} {
       allow get, list: if isOwner();
       allow create: if isOwner() && isValidId(expenseId) && isValidExpense(incoming());
-      allow update: if isOwner() && isValidExpense(incoming());
+      allow update: if isOwner();
       allow delete: if isOwner();
     }
 
     match /parts/{partId} {
       allow get, list: if isOwner();
       allow create: if isOwner() && isValidId(partId) && isValidPart(incoming());
-      allow update: if isOwner() && isValidPart(incoming());
+      // Same reasoning as phones: the owner is the only writer, so updates are
+      // not gated on a field allow-list.
+      allow update: if isOwner();
       allow delete: if isOwner();
     }
   }

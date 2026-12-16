@@ -9,7 +9,12 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icons/**', 'apple-touch-icon.png', 'manifest.webmanifest'],
+      // NOTE: do not add 'manifest.webmanifest' to includeAssets. The plugin
+      // generates that file from the `manifest` option below; listing it here
+      // too makes Workbox precache it twice with different revisions, which
+      // throws `add-to-cache-list-conflicting-entries` and stops the service
+      // worker from ever installing (leaving the old app shell in control).
+      includeAssets: ['icons/**', 'apple-touch-icon.png'],
       manifest: {
         name: 'SHERP4 Phone Tracker',
         short_name: 'SHERP4',
@@ -27,6 +32,12 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Recover automatically from the broken precache manifest that shipped
+        // earlier: take control as soon as a corrected worker installs, and
+        // drop stale caches from previous builds.
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

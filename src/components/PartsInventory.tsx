@@ -17,6 +17,7 @@ import type { Part } from '../types';
 import { todayISO } from '../lib/dates';
 import { formatNPR } from '../lib/money';
 import { cloudinaryImage } from '../lib/cloudinary';
+import { firestoreErrorMessage } from '../lib/firestoreErrors';
 import { db, collection, addDoc, updateDoc, deleteDoc, doc, writeBatch, deleteField } from '../services/firebase';
 import { uploadPhoneImage } from '../services/imageUpload';
 import { chunk } from '../lib/backup';
@@ -131,7 +132,7 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
       }
       close();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not save part.');
+      toast.error(firestoreErrorMessage(err, 'Could not save part.'));
     } finally {
       setIsSaving(false);
     }
@@ -143,7 +144,7 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
       await deleteDoc(doc(db, 'parts', id));
       toast.success('Part deleted');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not delete part.');
+      toast.error(firestoreErrorMessage(err, 'Could not delete part.'));
     }
   };
 
