@@ -198,8 +198,8 @@ export default function App() {
   );
 
   const handleSavePhone = async (newPhone: Omit<Phone, 'id' | 'createdAt'>) => {
-    const imei = newPhone.imei.replace(/\s+/g, '').trim();
-    if (phones.some((phone) => (phone.imei || '').replace(/\s+/g, '').trim() === imei)) {
+    const imei = (newPhone.imei || '').replace(/\s+/g, '').trim();
+    if (imei && phones.some((phone) => (phone.imei || '').replace(/\s+/g, '').trim() === imei)) {
       throw new Error(`IMEI ${imei} is already in your inventory.`);
     }
 

@@ -33,11 +33,22 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
     
     function isValidPhone(data) {
-      return data.keys().hasAll(['model', 'buyPrice', 'status', 'createdAt', 'deviceType', 'acquisitionType']) &&
-             data.keys().hasOnly(['model', 'imei', 'serialNumber', 'storageCapacity', 'color', 'batteryHealth', 'buyDate', 'buyLocation', 'sellerName', 'sellerNumber', 'acquisitionType', 'exchangeWith', 'exchangeValue', 'loanAmount', 'loanDate', 'loanFrom', 'loanPaid', 'loanPaidDate', 'commissionAmount', 'commissionPaid', 'commissionPaidDate', 'sellPrice', 'sellLocation', 'buyerName', 'buyerNumber', 'remarks', 'imageUrl', 'reportUrl', 'diagnosticInfo', 'sellDate', 'deviceType']) &&
-             data.deviceType in ['iPhone', 'Android', 'AirPods', 'Accessory'] &&
-             data.acquisitionType in ['Purchase', 'Exchange', 'Trade-in', 'Gift'] &&
-             data.model is string && data.model.size() <= 100 &&
+      return data.keys().hasAll(['model', 'buyPrice', 'status', 'createdAt']) &&
+             data.keys().hasOnly([
+               'model', 'imei', 'serialNumber', 'storageCapacity', 'color', 'batteryHealth',
+               'buyPrice', 'buyDate', 'buyLocation', 'sellerName', 'sellerNumber',
+               'acquisitionType', 'exchangeWith', 'exchangeValue',
+               'loanAmount', 'loanDate', 'loanFrom', 'loanPaid', 'loanPaidDate',
+               'commissionAmount', 'commissionPaid', 'commissionPaidDate',
+               'sellPrice', 'sellDate', 'sellLocation', 'buyerName', 'buyerNumber',
+               'physicalCondition', 'status', 'imageUrl', 'reportUrl', 'remarks', 'diagnosticInfo',
+               'deviceType', 'createdAt', 'updatedAt'
+             ]) &&
+             (!('deviceType' in data) || data.deviceType in ['iPhone', 'Android', 'AirPods', 'Accessory']) &&
+             (!('acquisitionType' in data) || data.acquisitionType in ['Purchase', 'Exchange', 'Trade-in', 'Gift']) &&
+             data.createdAt is int && data.createdAt > 0 &&
+             (!('updatedAt' in data) || (data.updatedAt is int && data.updatedAt > 0)) &&
+             data.model is string && data.model.size() > 0 && data.model.size() <= 100 &&
              (!('imei' in data) || (data.imei is string && data.imei.size() <= 20)) &&
              data.buyPrice is number && data.buyPrice >= 0 &&
              data.status in ['In Stock', 'Sold', 'Personal Use', 'On Sale'] &&
@@ -60,9 +71,11 @@ service cloud.firestore {
              (!('commissionPaid' in data) || (data.commissionPaid is bool)) &&
              (!('commissionPaidDate' in data) || (data.commissionPaidDate is string)) &&
              (!('sellPrice' in data) || (data.sellPrice is number && data.sellPrice >= 0)) &&
+             (!('sellDate' in data) || (data.sellDate is string)) &&
              (!('sellLocation' in data) || (data.sellLocation is string && data.sellLocation.size() <= 100)) &&
              (!('buyerName' in data) || (data.buyerName is string && data.buyerName.size() <= 100)) &&
              (!('buyerNumber' in data) || (data.buyerNumber is string && data.buyerNumber.size() <= 30)) &&
+             (!('physicalCondition' in data) || (data.physicalCondition is string && data.physicalCondition.size() <= 100)) &&
              (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 5000)) &&
              (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
              (!('reportUrl' in data) || (data.reportUrl is string && data.reportUrl.size() <= 1000)) &&
@@ -81,14 +94,16 @@ service cloud.firestore {
     }
 
     function isValidPart(data) {
-      return data.keys().hasAll(['name', 'category', 'condition', 'buyPrice', 'buyDate', 'status', 'createdAt']) &&
+      return data.keys().hasAll(['name', 'buyPrice', 'status', 'createdAt']) &&
              data.keys().hasOnly(['name', 'category', 'condition', 'sourcePhoneId', 'compatibleModels', 'buyPrice', 'buyDate', 'buyLocation', 'sellerName', 'status', 'imageUrl', 'remarks', 'createdAt', 'updatedAt']) &&
-             data.name is string && data.name.size() <= 100 &&
-             data.category is string && data.category.size() <= 50 &&
-             data.condition is string && data.condition.size() <= 50 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.createdAt is int && data.createdAt > 0 &&
+             (!('category' in data) || (data.category is string && data.category.size() <= 50)) &&
+             (!('condition' in data) || (data.condition is string && data.condition.size() <= 50)) &&
              data.buyPrice is number && data.buyPrice >= 0 &&
              data.status in ['In Stock', 'Used', 'Reserved', 'Sold', 'Scrapped'] &&
              (!('sourcePhoneId' in data) || (data.sourcePhoneId is string && data.sourcePhoneId.size() <= 128)) &&
+             (!('compatibleModels' in data) || data.compatibleModels is list) &&
              (!('buyDate' in data) || (data.buyDate is string)) &&
              (!('buyLocation' in data) || (data.buyLocation is string && data.buyLocation.size() <= 100)) &&
              (!('sellerName' in data) || (data.sellerName is string && data.sellerName.size() <= 100)) &&
@@ -120,30 +135,16 @@ service cloud.firestore {
       allow update: if isOwner() &&
                       isValidPhone(incoming()) &&
                       incoming().createdAt == existing().createdAt &&
-                      (
-                        // IMEI must match if present on both sides; allow missing IMEI (e.g. AirPods)
-                        (!('imei' in incoming()) && !('imei' in existing())) ||
-                        incoming().imei == existing().imei
-                      ) &&
-                      (
-                        // Action: Update details/Edit (buyPrice is immutable)
-                        incoming().diff(existing()).affectedKeys().hasOnly([
-                          'model', 'serialNumber', 'storageCapacity', 'color', 
-                          'batteryHealth', 'buyDate', 'buyLocation',
-                          'sellerName', 'sellerNumber', 'physicalCondition', 'remarks',
-                          'imageUrl', 'reportUrl', 'status', 'diagnosticInfo',
-                          'loanAmount', 'loanDate', 'loanFrom', 'loanPaid', 'loanPaidDate',
-                          'commissionAmount', 'commissionPaid', 'commissionPaidDate',
-                          'deviceType', 'acquisitionType', 'exchangeWith', 'exchangeValue'
-                        ]) ||
-                        // Action: Sell
-                        (incoming().status == 'Sold' &&
-                         'sellPrice' in incoming() &&
-                         incoming().diff(existing()).affectedKeys().hasOnly([
-                           'status', 'sellPrice', 'sellDate', 'sellLocation', 'buyerName', 'buyerNumber',
-                           'commissionAmount'
-                         ]))
-                      );
+                      incoming().diff(existing()).affectedKeys().hasOnly([
+                        'model', 'imei', 'serialNumber', 'storageCapacity', 'color', 'batteryHealth',
+                        'buyPrice', 'buyDate', 'buyLocation', 'sellerName', 'sellerNumber',
+                        'acquisitionType', 'exchangeWith', 'exchangeValue',
+                        'loanAmount', 'loanDate', 'loanFrom', 'loanPaid', 'loanPaidDate',
+                        'commissionAmount', 'commissionPaid', 'commissionPaidDate',
+                        'sellPrice', 'sellDate', 'sellLocation', 'buyerName', 'buyerNumber',
+                        'physicalCondition', 'status', 'imageUrl', 'reportUrl', 'remarks', 'diagnosticInfo',
+                        'deviceType', 'updatedAt'
+                      ]);
                       
       allow delete: if isOwner();
     }

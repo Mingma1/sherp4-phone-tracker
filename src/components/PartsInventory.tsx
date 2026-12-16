@@ -16,6 +16,7 @@ import { motion } from 'motion/react';
 import type { Part } from '../types';
 import { todayISO } from '../lib/dates';
 import { formatNPR } from '../lib/money';
+import { cloudinaryImage } from '../lib/cloudinary';
 import { db, collection, addDoc, updateDoc, deleteDoc, doc, writeBatch, deleteField } from '../services/firebase';
 import { uploadPhoneImage } from '../services/imageUpload';
 import { chunk } from '../lib/backup';
@@ -100,15 +101,29 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
 
     setIsSaving(true);
     try {
+      // Build a clean payload: never write the document id or timestamps client-side,
+      // and drop empty optional fields (Firestore rejects undefined values).
+      const payload: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(formData)) {
+        if (key === 'id' || key === 'createdAt' || key === 'updatedAt') continue;
+        if (value === undefined || value === null || value === '') continue;
+        if (Array.isArray(value) && value.length === 0) continue;
+        payload[key] = value;
+      }
+      payload.name = name;
+      payload.category = formData.category || 'Other';
+      payload.condition = formData.condition || 'Untested';
+      payload.status = formData.status || 'In Stock';
+
       if (editingPart) {
         await updateDoc(doc(db, 'parts', editingPart.id), {
-          ...formData,
+          ...payload,
           updatedAt: Date.now(),
         } as Record<string, unknown>);
         toast.success('Part updated');
       } else {
         await addDoc(collection(db, 'parts'), {
-          ...formData,
+          ...payload,
           createdAt: Date.now(),
           updatedAt: Date.now(),
         } as Record<string, unknown>);
@@ -199,7 +214,7 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
               {part.imageUrl && (
                 <div className="relative w-full h-24 mb-2">
                   <img
-                    src={part.imageUrl}
+                    src={cloudinaryImage(part.imageUrl, 400) ?? part.imageUrl}
                     alt={part.name}
                     className="w-full h-full object-cover rounded-xl group-hover:scale-105 transition-transform duration-300"
                     referrerPolicy="no-referrer"
