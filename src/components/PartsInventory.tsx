@@ -13,25 +13,33 @@ import {
   Camera,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { Part } from '../types';
-import { todayISO } from '../lib/dates';
-import { formatNPR } from '../lib/money';
+import type { Part, Phone } from '../types';
 import { cloudinaryImage } from '../lib/cloudinary';
 import { firestoreErrorMessage } from '../lib/firestoreErrors';
-import { db, collection, addDoc, updateDoc, deleteDoc, doc, writeBatch, deleteField } from '../services/firebase';
+import { db, collection, addDoc, updateDoc, deleteDoc, doc, deleteField } from '../services/firebase';
 import { uploadPhoneImage } from '../services/imageUpload';
-import { chunk } from '../lib/backup';
 import { toast } from 'react-hot-toast';
 
 interface PartsInventoryProps {
   parts: Part[];
+  phones: Phone[];
   initialSourcePhoneId?: string;
   onAutoClose?: () => void;
 }
 
-export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClose }: PartsInventoryProps) {
+function phoneSuffix(phone: Phone): string {
+  return (phone.imei || phone.serialNumber || '').slice(-8);
+}
+
+function phoneLabel(phone: Phone): string {
+  const suffix = phoneSuffix(phone);
+  return suffix ? `${phone.model} · ${suffix}` : phone.model;
+}
+
+export default function PartsInventory({ parts, phones, initialSourcePhoneId, onAutoClose }: PartsInventoryProps) {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingPart, setEditingPart] = useState<Part | null>(null);
+  const [deletingPart, setDeletingPart] = useState<Part | null>(null);
   const [formData, setFormData] = useState<Partial<Part>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -39,7 +47,7 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
   // Auto-open add modal when a source phone ID is provided externally.
   useEffect(() => {
     if (initialSourcePhoneId) {
-      setFormData({ status: 'In Stock', buyDate: todayISO(), sourcePhoneId: initialSourcePhoneId });
+      setFormData({ status: 'In Stock', sourcePhoneId: initialSourcePhoneId });
       setIsAddModalOpen(true);
     }
   }, [initialSourcePhoneId]);
@@ -49,7 +57,7 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
   const statuses = ['In Stock', 'Used', 'Reserved', 'Sold', 'Scrapped'];
 
   const openAdd = () => {
-    setFormData({ status: 'In Stock', buyDate: todayISO() });
+    setFormData({ status: 'In Stock' });
     setEditingPart(null);
     setIsAddModalOpen(true);
   };
@@ -91,43 +99,40 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
       toast.error('Enter a part name.');
       return;
     }
-    if (typeof formData.buyPrice !== 'number' || !Number.isFinite(formData.buyPrice) || formData.buyPrice < 0) {
-      toast.error('Enter a valid buy price.');
-      return;
-    }
-    if (!formData.buyDate) {
-      toast.error('Choose a date.');
-      return;
-    }
 
     setIsSaving(true);
     try {
-      // Build a clean payload: never write the document id or timestamps client-side,
-      // and drop empty optional fields (Firestore rejects undefined values).
-      const payload: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(formData)) {
-        if (key === 'id' || key === 'createdAt' || key === 'updatedAt') continue;
-        if (value === undefined || value === null || value === '') continue;
-        if (Array.isArray(value) && value.length === 0) continue;
-        payload[key] = value;
-      }
-      payload.name = name;
-      payload.category = formData.category || 'Other';
-      payload.condition = formData.condition || 'Untested';
-      payload.status = formData.status || 'In Stock';
+      const values: Partial<Part> = {
+        name,
+        category: (formData.category || '').trim() || 'Other',
+        condition: (formData.condition || '').trim() || 'Untested',
+        status: formData.status || 'In Stock',
+        sourcePhoneId: formData.sourcePhoneId || undefined,
+        compatibleModels:
+          formData.compatibleModels && formData.compatibleModels.length > 0
+            ? formData.compatibleModels
+            : undefined,
+        imageUrl: formData.imageUrl || undefined,
+        remarks: formData.remarks || undefined,
+      };
 
       if (editingPart) {
-        await updateDoc(doc(db, 'parts', editingPart.id), {
-          ...payload,
-          updatedAt: Date.now(),
-        } as Record<string, unknown>);
+        // Send cleared optional fields as deletes so removals actually stick.
+        const payload: Record<string, unknown> = { updatedAt: Date.now() };
+        for (const [key, value] of Object.entries(values)) {
+          payload[key] = value === undefined ? deleteField() : value;
+        }
+        await updateDoc(doc(db, 'parts', editingPart.id), payload);
         toast.success('Part updated');
       } else {
+        const payload = Object.fromEntries(
+          Object.entries(values).filter(([, value]) => value !== undefined),
+        );
         await addDoc(collection(db, 'parts'), {
           ...payload,
           createdAt: Date.now(),
           updatedAt: Date.now(),
-        } as Record<string, unknown>);
+        });
         toast.success('Part added');
       }
       close();
@@ -139,7 +144,6 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Delete this part?')) return;
     try {
       await deleteDoc(doc(db, 'parts', id));
       toast.success('Part deleted');
@@ -148,10 +152,10 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
     }
   };
 
-  const handleDeleteSelected = async () => {
-    if (!editingPart) return;
-    await handleDelete(editingPart.id);
-    close();
+  const handleConfirmDelete = async () => {
+    if (!deletingPart) return;
+    await handleDelete(deletingPart.id);
+    setDeletingPart(null);
   };
 
   return (
@@ -191,6 +195,7 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
+              onClick={() => openEdit(part)}
               className="group relative bg-white/[0.04] border border-white/[0.08] rounded-2xl overflow-hidden p-3 flex flex-col cursor-pointer hover:bg-white/[0.07] hover:border-white/15 transition-all"
             >
               <div className="flex items-center justify-between mb-2">
@@ -213,13 +218,17 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
               </div>
 
               {part.imageUrl && (
-                <div className="relative w-full h-24 mb-2">
+                <div className="relative w-full aspect-[4/3] mb-2 rounded-xl overflow-hidden bg-black/30 border border-white/5">
                   <img
-                    src={cloudinaryImage(part.imageUrl, 400) ?? part.imageUrl}
+                    src={cloudinaryImage(part.imageUrl, 600) ?? part.imageUrl}
                     alt={part.name}
-                    className="w-full h-full object-cover rounded-xl group-hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-contain"
                     referrerPolicy="no-referrer"
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                    loading="lazy"
+                    onError={(e) => {
+                      const img = e.currentTarget as HTMLImageElement;
+                      if (img.parentElement) img.parentElement.style.display = 'none';
+                    }}
                   />
                 </div>
               )}
@@ -228,7 +237,7 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
 
               {part.sourcePhoneId && (
                 <p className="text-[9px] font-mono text-white/25 mt-0.5 uppercase tracking-tight truncate">
-                  From: {part.sourcePhoneId.slice(-8)}
+                  From: {phones.find((phone) => phone.id === part.sourcePhoneId)?.model || part.sourcePhoneId.slice(-8)}
                 </p>
               )}
 
@@ -238,10 +247,7 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
                 </p>
               )}
 
-              <div className="mt-2 flex items-end justify-between gap-2">
-                <span className="font-mono font-black text-sm text-emerald-400">
-                  {formatNPR(part.buyPrice)}
-                </span>
+              <div className="mt-2 flex items-center justify-between gap-2">
                 <span className="text-[9px] uppercase font-bold text-white/30 leading-none">
                   {part.status}
                 </span>
@@ -255,7 +261,7 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
                   <Edit2 className="w-3 h-3 mr-1" /> Edit
                 </button>
                 <button
-                  onClick={(e) => { e.stopPropagation(); handleDelete(part.id); }}
+                  onClick={(e) => { e.stopPropagation(); setDeletingPart(part); }}
                   className="flex-1 py-2 bg-red-500/10 border border-red-500/20 rounded-xl text-[9px] font-black text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3 h-3 mr-1" /> Delete
@@ -304,12 +310,29 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
                   onChange={v => setFormData(p => ({ ...p, condition: v }))}
                   placeholder="e.g. Tested-Working"
                 />
-                <Field
-                  label="Source Phone ID (last 8)"
-                  value={formData.sourcePhoneId || ''}
-                  onChange={v => setFormData(p => ({ ...p, sourcePhoneId: v }))}
-                  placeholder="Optional: harvested from which phone?"
-                />
+                <div className="space-y-2">
+                  <label htmlFor="part-source-phone" className="text-[10px] uppercase text-white/30 font-black tracking-widest ml-1 block">
+                    Harvested From
+                  </label>
+                  <select
+                    id="part-source-phone"
+                    value={formData.sourcePhoneId || ''}
+                    onChange={e => setFormData(p => ({ ...p, sourcePhoneId: e.target.value || undefined }))}
+                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-5 text-sm font-bold focus:outline-none focus:border-emerald-500/40 focus:bg-white/[0.08] transition-all [&>option]:bg-[#0a0a0a] [&>option]:text-white"
+                  >
+                    <option value="">Not linked to a phone</option>
+                    {phones.map(phone => (
+                      <option key={phone.id} value={phone.id}>
+                        {phoneLabel(phone)}
+                      </option>
+                    ))}
+                    {formData.sourcePhoneId && !phones.some(phone => phone.id === formData.sourcePhoneId) && (
+                      <option value={formData.sourcePhoneId}>
+                        Unknown phone ({formData.sourcePhoneId.slice(-8)})
+                      </option>
+                    )}
+                  </select>
+                </div>
                 <Field
                   label="Compatible Models"
                   value={formData.compatibleModels ? formData.compatibleModels.join(', ') : ''}
@@ -321,12 +344,12 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
               <div className="space-y-3">
                 <p className="text-[10px] uppercase text-white/40 font-black tracking-widest ml-1">Part Image</p>
                 <div className="flex items-center gap-4">
-                  <div className="relative w-24 h-24 shrink-0 rounded-2xl overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center">
+                  <div className="relative w-24 h-24 shrink-0 rounded-2xl overflow-hidden bg-black/30 border border-white/10 flex items-center justify-center">
                     {formData.imageUrl ? (
                       <img
-                        src={formData.imageUrl}
+                        src={cloudinaryImage(formData.imageUrl, 400) ?? formData.imageUrl}
                         alt="Preview"
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain"
                         referrerPolicy="no-referrer"
                         onError={(e) => {
                           const img = e.currentTarget as HTMLImageElement;
@@ -349,35 +372,6 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
                     <p className="text-[9px] text-white/25 ml-1">Optional — photo of the part.</p>
                   </div>
                 </div>
-              </div>
-
-              <div className="space-y-3">
-                <p className="text-[10px] uppercase text-white/40 font-black tracking-widest ml-1">Pricing</p>
-                <div className="grid grid-cols-2 gap-4">
-                  <Field
-                    label="Buy Price"
-                    value={formData.buyPrice?.toString() || ''}
-                    onChange={v => setFormData(p => ({ ...p, buyPrice: v ? parseFloat(v) : undefined }))}
-                    type="number"
-                  />
-                  <Field
-                    label="Buy Date"
-                    value={formData.buyDate || ''}
-                    onChange={v => setFormData(p => ({ ...p, buyDate: v }))}
-                    type="date"
-                  />
-                </div>
-                <Field
-                  label="Buy Location"
-                  value={formData.buyLocation || ''}
-                  onChange={v => setFormData(p => ({ ...p, buyLocation: v }))}
-                  icon={<ImageIcon className="w-4 h-4" />}
-                />
-                <Field
-                  label="Seller"
-                  value={formData.sellerName || ''}
-                  onChange={v => setFormData(p => ({ ...p, sellerName: v }))}
-                />
               </div>
 
               <div className="space-y-3">
@@ -429,8 +423,8 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
         </div>
       )}
 
-      {editingPart && (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-4" onClick={close}>
+      {deletingPart && (
+        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-4" onClick={() => setDeletingPart(null)}>
           <motion.div
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
@@ -441,21 +435,21 @@ export default function PartsInventory({ parts, initialSourcePhoneId, onAutoClos
             <div className="px-8 py-6 border-b border-white/5 flex justify-between items-center">
               <div>
                 <h2 className="text-xl font-black">Delete Part</h2>
-                <p className="text-[10px] uppercase text-white/30 font-bold tracking-widest mt-1">{editingPart.name}</p>
+                <p className="text-[10px] uppercase text-white/30 font-bold tracking-widest mt-1">{deletingPart.name}</p>
               </div>
-              <button onClick={close} className="p-2 bg-white/5 rounded-full text-white/40 hover:text-white transition-colors">
+              <button onClick={() => setDeletingPart(null)} className="p-2 bg-white/5 rounded-full text-white/40 hover:text-white transition-colors">
                 <X className="w-6 h-6" />
               </button>
             </div>
             <div className="flex-1 px-8 py-8">
               <p className="text-white/40 text-sm mb-6">
-                Are you sure you want to delete "{editingPart.name}"? This cannot be undone.
+                Are you sure you want to delete "{deletingPart.name}"? This cannot be undone.
               </p>
               <div className="flex gap-3">
-                <button onClick={close} className="flex-1 py-4 bg-white/5 rounded-xl text-white/40 hover:text-white transition-colors font-black uppercase text-[10px]">
+                <button onClick={() => setDeletingPart(null)} className="flex-1 py-4 bg-white/5 rounded-xl text-white/40 hover:text-white transition-colors font-black uppercase text-[10px]">
                   Cancel
                 </button>
-                <button onClick={handleDeleteSelected} className="flex-1 py-4 bg-red-500 text-black rounded-xl font-black uppercase text-[10px] hover:bg-red-500/80 transition-colors">
+                <button onClick={handleConfirmDelete} className="flex-1 py-4 bg-red-500 text-black rounded-xl font-black uppercase text-[10px] hover:bg-red-500/80 transition-colors">
                   Delete
                 </button>
               </div>

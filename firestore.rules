@@ -93,13 +93,13 @@ service cloud.firestore {
     }
 
     function isValidPart(data) {
-      return data.keys().hasAll(['name', 'buyPrice', 'status', 'createdAt']) &&
+      return data.keys().hasAll(['name', 'status', 'createdAt']) &&
              data.keys().hasOnly(['name', 'category', 'condition', 'sourcePhoneId', 'compatibleModels', 'buyPrice', 'buyDate', 'buyLocation', 'sellerName', 'status', 'imageUrl', 'remarks', 'createdAt', 'updatedAt']) &&
              data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
              data.createdAt is int && data.createdAt > 0 &&
              (!('category' in data) || (data.category is string && data.category.size() <= 50)) &&
              (!('condition' in data) || (data.condition is string && data.condition.size() <= 50)) &&
-             data.buyPrice is number && data.buyPrice >= 0 &&
+             (!('buyPrice' in data) || (data.buyPrice is number && data.buyPrice >= 0)) &&
              data.status in ['In Stock', 'Used', 'Reserved', 'Sold', 'Scrapped'] &&
              (!('sourcePhoneId' in data) || (data.sourcePhoneId is string && data.sourcePhoneId.size() <= 128)) &&
              (!('compatibleModels' in data) || data.compatibleModels is list) &&

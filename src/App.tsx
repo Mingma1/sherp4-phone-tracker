@@ -683,6 +683,7 @@ export default function App() {
         {activeTab === 'parts' && (
           <PartsInventory
             parts={parts}
+            phones={phones}
             initialSourcePhoneId={partSourcePhoneId}
             onAutoClose={() => setPartSourcePhoneId(null)}
           />

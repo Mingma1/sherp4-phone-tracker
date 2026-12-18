@@ -185,7 +185,10 @@ export function parseBackup(text: string): BackupPayload {
     const condition = asString(row.condition, 50, false);
     if (!condition) throw new Error(`Part #${index + 1} is missing a condition.`);
 
-    if (typeof row.buyPrice !== 'number' || !Number.isFinite(row.buyPrice) || row.buyPrice < 0) {
+    if (
+      row.buyPrice !== undefined &&
+      (typeof row.buyPrice !== 'number' || !Number.isFinite(row.buyPrice) || row.buyPrice < 0)
+    ) {
       throw new Error(`Part #${index + 1} has an invalid buy price.`);
     }
 
@@ -205,7 +208,6 @@ export function parseBackup(text: string): BackupPayload {
       name,
       category,
       condition,
-      buyPrice: row.buyPrice,
       status: status as Part['status'],
       createdAt,
     };

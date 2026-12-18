@@ -63,6 +63,43 @@ describe('backup', () => {
     expect(parsed.phones[0].status).toBe('On Sale');
   });
 
+  it('restores harvested parts without a buy price and keeps legacy prices', () => {
+    const harvested = {
+      id: 'part1',
+      name: 'iPhone 13 Display',
+      category: 'Display',
+      condition: 'Tested-Working',
+      status: 'In Stock',
+      sourcePhoneId: 'phone1',
+      createdAt: 1,
+    };
+    const legacy = {
+      ...harvested,
+      id: 'part2',
+      name: 'Old Battery',
+      buyPrice: 500,
+      buyDate: '2026-01-01',
+    };
+    const parsed = parseBackup(JSON.stringify(createBackup([phone], [], [harvested as never, legacy as never])));
+    expect(parsed.parts[0].buyPrice).toBeUndefined();
+    expect(parsed.parts[1].buyPrice).toBe(500);
+  });
+
+  it('rejects a part with a negative buy price', () => {
+    const bad = {
+      id: 'part1',
+      name: 'Bad Part',
+      category: 'Other',
+      condition: 'Untested',
+      status: 'In Stock',
+      buyPrice: -10,
+      createdAt: 1,
+    };
+    expect(() => parseBackup(JSON.stringify(createBackup([phone], [], [bad as never])))).toThrow(
+      /invalid buy price/,
+    );
+  });
+
   it('restores AirPods that have a serial number instead of an IMEI', () => {
     const airpods = {
       ...phone,

@@ -104,4 +104,11 @@ describe('firestore.rules part allow-lists', () => {
   it('does not gate part updates on a field allow-list', () => {
     expect(updateAllowList('parts')).toBeNull();
   });
+
+  it('does not require a buy price for harvested parts', () => {
+    const validation = functionBody('isValidPart');
+    const requiredToStore = listAfter(validation, 'data.keys().hasAll(');
+    expect(requiredToStore).toEqual(expect.arrayContaining(['name', 'status', 'createdAt']));
+    expect(requiredToStore).not.toContain('buyPrice');
+  });
 });

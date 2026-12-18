@@ -61,8 +61,9 @@ export interface Part {
   sourcePhoneId?: string;
   /** Phone models this part is compatible with. */
   compatibleModels?: string[];
-  buyPrice: number;
-  buyDate: string;
+  /** Legacy purchase fields; parts are normally harvested from phones. */
+  buyPrice?: number;
+  buyDate?: string;
   buyLocation?: string;
   sellerName?: string;
   status: 'In Stock' | 'Used' | 'Reserved' | 'Sold' | 'Scrapped';
