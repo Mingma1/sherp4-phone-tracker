@@ -46,6 +46,7 @@ import { chunk, compact, createBackup, parseBackup, type BackupPayload } from '.
 import { todayISO } from './lib/dates';
 import { formatNPR, summarizeSales, summarizeStock, summarizeLoans } from './lib/money';
 import { OWNER_EMAIL, isOwnerEmail } from './lib/owner';
+import { OPEN_PHONE_STATUSES } from './lib/status';
 import { logWriteFailure } from './lib/firestoreErrors';
 
 const AddPhoneModal = lazy(() => import('./components/AddPhoneModal'));
@@ -58,6 +59,8 @@ const toastStyle = {
   border: '1px solid rgba(255,255,255,0.1)',
   borderRadius: '1rem',
 };
+
+const INVENTORY_FILTERS: readonly string[] = ['All', ...OPEN_PHONE_STATUSES];
 
 function phoneDocument(phone: Phone): Record<string, unknown> {
   const data = { ...phone } as Record<string, unknown>;
@@ -171,12 +174,14 @@ export default function App() {
 
     return phones.filter((phone) => {
       const modelMatch = phone.model ? phone.model.toLowerCase().includes(lowerQuery) : false;
-      const imeiMatch = phone.imei ? phone.imei.includes(query) : false;
-      const matchesSearch = !query || modelMatch || imeiMatch;
+      const imeiMatch = phone.imei ? phone.imei.toLowerCase().includes(lowerQuery) : false;
+      const serialMatch = phone.serialNumber
+        ? phone.serialNumber.toLowerCase().includes(lowerQuery)
+        : false;
+      const matchesSearch = !query || modelMatch || imeiMatch || serialMatch;
 
       if (activeTab !== 'inventory') return matchesSearch;
       if (filterStatus === 'All') return matchesSearch;
-      if (filterStatus === 'In Stock') return matchesSearch && phone.status !== 'Sold';
       return matchesSearch && phone.status === filterStatus;
     });
   }, [phones, searchQuery, filterStatus, activeTab]);
@@ -242,7 +247,7 @@ export default function App() {
 
   const handleRevertSale = async (id: string) => {
     await updateDoc(doc(db, 'phones', id), {
-      status: 'In Stock',
+      status: 'On Sale',
       sellPrice: deleteField(),
       sellDate: deleteField(),
       sellLocation: deleteField(),
@@ -259,7 +264,7 @@ export default function App() {
       delete next.sellLocation;
       delete next.buyerName;
       delete next.buyerNumber;
-      next.status = 'In Stock';
+      next.status = 'On Sale';
       return next as unknown as Phone;
     });
   };
@@ -513,7 +518,7 @@ export default function App() {
               id="searchQuery"
               name="searchQuery"
               type="text"
-              placeholder="Search IMEI or Model..."
+              placeholder="Search model, IMEI or serial..."
               className="w-full bg-white/[0.03] border border-white/10 rounded-xl py-2.5 pl-11 pr-4 text-sm font-medium focus:outline-none focus:border-emerald-500/40 focus:bg-white/[0.05] transition-all"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
@@ -522,7 +527,7 @@ export default function App() {
 
           {activeTab === 'inventory' && (
             <div className="flex gap-2 mt-4 overflow-x-auto scrollbar-hide pb-2">
-              {['All', 'In Stock', 'Sold'].map((status) => (
+              {INVENTORY_FILTERS.map((status) => (
                 <button
                   key={status}
                   onClick={() => setFilterStatus(status)}

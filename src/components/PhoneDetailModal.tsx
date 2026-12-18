@@ -38,6 +38,12 @@ import { cloudinaryImage } from '../lib/cloudinary';
 import { formatDate, todayISO } from '../lib/dates';
 import { formatNPR } from '../lib/money';
 import { firestoreErrorMessage } from '../lib/firestoreErrors';
+import {
+  OPEN_PHONE_STATUSES,
+  normalizePhoneStatus,
+  phoneStatusButtonClass,
+  phoneStatusPillClass,
+} from '../lib/status';
 import type { Phone, Expense, DeviceType, AcquisitionType, Part } from '../types';
 
 interface PhoneDetailModalProps {
@@ -123,6 +129,7 @@ export default function PhoneDetailModal({
   }, [phoneId]);
 
   if (!phone) return null;
+  const editIsPhone = editData.deviceType === 'iPhone' || editData.deviceType === 'Android';
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -200,6 +207,9 @@ export default function PhoneDetailModal({
       buyPrice,
       buyDate: editData.buyDate,
       ...((deviceType === 'iPhone' || deviceType === 'Android') ? { imei } : {}),
+      ...(phone.status !== 'Sold'
+        ? { status: normalizePhoneStatus(editData.status) ?? 'On Sale' }
+        : {}),
       serialNumber: blankToUndefined(editData.serialNumber),
       storageCapacity: blankToUndefined(editData.storageCapacity),
       color: blankToUndefined(editData.color),
@@ -277,7 +287,7 @@ export default function PhoneDetailModal({
   };
 
   const handleRevertSale = async () => {
-    if (!confirm('Revert this sale? The device goes back to In Stock and the sale details are cleared.')) {
+    if (!confirm('Revert this sale? The device goes back to On Sale and the sale details are cleared.')) {
       return;
     }
     setIsReverting(true);
@@ -368,13 +378,7 @@ export default function PhoneDetailModal({
           <div className="absolute bottom-4 left-6 right-6">
             <div className="flex items-center gap-2 mb-1.5">
               <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide ${
-                phone.status === 'In Stock'
-                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/20'
-                  : phone.status === 'Personal Use'
-                  ? 'bg-purple-500/15 text-purple-400 border border-purple-500/20'
-                  : phone.status === 'On Sale'
-                  ? 'bg-amber-500/15 text-amber-400 border border-amber-500/20'
-                  : 'bg-blue-500/15 text-blue-400 border border-blue-500/20'
+                phoneStatusPillClass(normalizePhoneStatus(phone.status) ?? 'On Sale')
               }`}>
                 {phone.status}
               </span>
@@ -423,21 +427,37 @@ export default function PhoneDetailModal({
 
               <div className="grid grid-cols-2 gap-3">
                 <EditField label="Model" value={editData.model || ''} onChange={v => setEditData(p => ({ ...p, model: v }))} />
-                {editData.deviceType === 'iPhone' || editData.deviceType === 'Android' ? (
+                {editIsPhone && (
                   <EditField label="IMEI" value={editData.imei || ''} onChange={v => setEditData(p => ({ ...p, imei: v }))} />
-                ) : (
-                  <EditField label="Serial No" value={editData.serialNumber || ''} onChange={v => setEditData(p => ({ ...p, serialNumber: v }))} />
                 )}
-                {editData.deviceType === 'iPhone' || editData.deviceType === 'Android' ? (
+                <EditField label="Serial No" value={editData.serialNumber || ''} onChange={v => setEditData(p => ({ ...p, serialNumber: v }))} />
+                {editIsPhone && (
                   <>
                     <EditField label="Storage" value={editData.storageCapacity || ''} onChange={v => setEditData(p => ({ ...p, storageCapacity: v }))} />
                     <EditField label="Color" value={editData.color || ''} onChange={v => setEditData(p => ({ ...p, color: v }))} />
                     <EditField label="Battery %" type="number" value={editData.batteryHealth?.toString() || ''} onChange={v => setEditData(p => ({ ...p, batteryHealth: v ? parseInt(v) : undefined }))} />
                   </>
-                ) : (
-                  <>
-                    <EditField label="Color" value={editData.color || ''} onChange={v => setEditData(p => ({ ...p, color: v }))} />
-                  </>
+                )}
+                {!editIsPhone && (
+                  <EditField label="Color" value={editData.color || ''} onChange={v => setEditData(p => ({ ...p, color: v }))} />
+                )}
+                {phone.status !== 'Sold' && (
+                  <div className="col-span-2">
+                    <p className="text-[10px] uppercase text-white/40 font-black tracking-widest ml-1 mb-1">Status</p>
+                    <div className="flex flex-wrap gap-2">
+                      {OPEN_PHONE_STATUSES.map(s => (
+                        <button
+                          key={s}
+                          onClick={() => setEditData(p => ({ ...p, status: s }))}
+                          className={`px-3 py-2 rounded-xl text-[10px] font-black uppercase transition-all ${
+                            phoneStatusButtonClass(s, (editData.status || phone.status) === s)
+                          }`}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
                 <div className="col-span-2">
                   <p className="text-[10px] uppercase text-white/40 font-black tracking-widest ml-1 mb-1">Device Type</p>

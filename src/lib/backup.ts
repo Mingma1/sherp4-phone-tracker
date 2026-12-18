@@ -1,5 +1,6 @@
 import type { Phone, Expense, Part } from '../types';
 import { isValidISODate } from './dates';
+import { normalizePhoneStatus } from './status';
 
 export interface BackupPayload {
   version: 1;
@@ -9,7 +10,6 @@ export interface BackupPayload {
   parts: Part[];
 }
 
-const PHONE_STATUSES = new Set(['In Stock', 'Sold', 'Personal Use', 'On Sale']);
 const EXPENSE_CATEGORIES = new Set(['Repair', 'Misc']);
 const PART_STATUSES = new Set(['In Stock', 'Used', 'Reserved', 'Sold', 'Scrapped']);
 
@@ -80,16 +80,17 @@ export function parseBackup(text: string): BackupPayload {
     const model = asString(row.model, 100, false);
     if (!model) throw new Error(`Phone #${index + 1} is missing a model.`);
 
+    // Phones need an IMEI; AirPods and accessories are identified by serial.
     const imei = asString(row.imei, 20, false);
-    if (!imei) throw new Error(`Phone #${index + 1} is missing an IMEI.`);
 
     if (typeof row.buyPrice !== 'number' || !Number.isFinite(row.buyPrice) || row.buyPrice < 0) {
       throw new Error(`Phone #${index + 1} has an invalid buy price.`);
     }
 
-    const status = String(row.status);
-    if (!PHONE_STATUSES.has(status)) {
-      throw new Error(`Phone #${index + 1} has an unknown status "${status}".`);
+    // Old backups stored 'In Stock'; normalizePhoneStatus maps that to 'On Sale'.
+    const status = normalizePhoneStatus(row.status);
+    if (!status) {
+      throw new Error(`Phone #${index + 1} has an unknown status "${String(row.status)}".`);
     }
 
     const createdAt =
@@ -101,11 +102,12 @@ export function parseBackup(text: string): BackupPayload {
       ...(row as unknown as Phone),
       id,
       model,
-      imei,
       buyPrice: row.buyPrice,
-      status: status as Phone['status'],
+      status,
       createdAt,
     };
+    if (imei) phone.imei = imei;
+    else delete phone.imei;
 
     if (phone.buyDate && !isValidISODate(phone.buyDate)) {
       throw new Error(`Phone #${index + 1} has an invalid buy date.`);

@@ -3,6 +3,7 @@ import { Smartphone } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cloudinaryImage } from '../lib/cloudinary';
 import { formatNPR, netProfit as calcNetProfit, totalCost as calcTotalCost } from '../lib/money';
+import { normalizePhoneStatus, phoneStatusBadgeClass } from '../lib/status';
 import type { Phone, Expense } from '../types';
 
 interface PhoneCardProps {
@@ -45,12 +46,9 @@ export default function PhoneCard({ phone, expenses, onClick, mode = 'stock' }: 
         )}
         <div className="absolute top-1.5 left-1.5">
           <span className={`text-[8px] uppercase font-black px-1.5 py-0.5 rounded-md backdrop-blur-md ${
-            phone.status === 'In Stock' ? 'bg-emerald-500 text-black' :
-            phone.status === 'Sold' ? 'bg-white/20 text-white' :
-            phone.status === 'Personal Use' ? 'bg-purple-500 text-white' :
-            'bg-amber-500 text-black'
+            phoneStatusBadgeClass(normalizePhoneStatus(phone.status) ?? 'On Sale')
           }`}>
-            {phone.status}
+            {normalizePhoneStatus(phone.status) ?? phone.status}
           </span>
         </div>
       </div>
@@ -67,7 +65,7 @@ export default function PhoneCard({ phone, expenses, onClick, mode = 'stock' }: 
             )}
           </div>
           <p className="text-[9px] font-mono text-white/25 mt-0.5 uppercase tracking-tight truncate">
-            {(phone.imei || '').slice(-8)} • {phone.color || '—'}
+            {(phone.imei || phone.serialNumber || '').slice(-8)} • {phone.color || '—'}
           </p>
         </div>
 

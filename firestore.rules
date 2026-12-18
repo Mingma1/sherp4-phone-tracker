@@ -53,7 +53,7 @@ service cloud.firestore {
              data.model is string && data.model.size() > 0 && data.model.size() <= 100 &&
              (!('imei' in data) || (data.imei is string && data.imei.size() <= 20)) &&
              data.buyPrice is number && data.buyPrice >= 0 &&
-             data.status in ['In Stock', 'Sold', 'Personal Use', 'On Sale'] &&
+             data.status in ['On Sale', 'Sold', 'Personal Use', 'Need to Repair'] &&
              (!('serialNumber' in data) || (data.serialNumber is string && data.serialNumber.size() <= 50)) &&
              (!('storageCapacity' in data) || (data.storageCapacity is string && data.storageCapacity.size() <= 20)) &&
              (!('color' in data) || (data.color is string && data.color.size() <= 30)) &&

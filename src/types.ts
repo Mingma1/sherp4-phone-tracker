@@ -43,7 +43,7 @@ export interface Phone {
   buyerNumber?: string;
   
   physicalCondition?: string;
-  status: 'In Stock' | 'Sold' | 'Personal Use' | 'On Sale';
+  status: 'On Sale' | 'Sold' | 'Personal Use' | 'Need to Repair';
   imageUrl?: string;
   reportUrl?: string;
   remarks?: string;

@@ -20,6 +20,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Phone, DeviceType, AcquisitionType } from '../types';
 import { uploadPhoneImage } from '../services/imageUpload';
 import { todayISO } from '../lib/dates';
+import { OPEN_PHONE_STATUSES, phoneStatusButtonClass } from '../lib/status';
 import { toast } from 'react-hot-toast';
 
 interface AddPhoneModalProps {
@@ -37,7 +38,7 @@ function emptyForm(): Partial<Phone> {
   return {
     deviceType: 'iPhone',
     acquisitionType: 'Purchase',
-    status: 'In Stock',
+    status: 'On Sale',
     buyDate: todayISO(),
   };
 }
@@ -153,17 +154,21 @@ export default function AddPhoneModal({
     }
 
     setIsSaving(true);
-    const finalData = {
+    const isPhone = deviceType === 'iPhone' || deviceType === 'Android';
+    const finalData: Partial<Phone> = {
       ...formData,
       deviceType,
       acquisitionType,
       model: (formData.model || '').trim(),
-      // IMEI only for phones; AirPods/Accessories use serialNumber instead
-      ...(deviceType === 'iPhone' || deviceType === 'Android'
-        ? { imei: normalizeImei(formData.imei || '') }
-        : {}),
-      status: formData.status || 'In Stock',
+      serialNumber: (formData.serialNumber || '').trim() || undefined,
+      status: formData.status || 'On Sale',
     };
+    // IMEI only for phones; AirPods/Accessories use serialNumber instead.
+    if (isPhone) {
+      finalData.imei = normalizeImei(formData.imei || '');
+    } else {
+      delete finalData.imei;
+    }
 
     // Firebase throws an error if any field is undefined.
     Object.keys(finalData).forEach((key) => {
@@ -326,14 +331,15 @@ export default function AddPhoneModal({
 
                 <div className="grid grid-cols-2 gap-4">
                   <Field label="Model" value={formData.model} onChange={v => setFormData(p => ({ ...p, model: v }))} placeholder="e.g. iPhone 15 Pro" />
-                  {deviceType === 'iPhone' || deviceType === 'Android' ? (
+                  {(deviceType === 'iPhone' || deviceType === 'Android') && (
+                    <Field label="IMEI" value={formData.imei} onChange={v => setFormData(p => ({ ...p, imei: v }))} placeholder="15 Digit Number" />
+                  )}
+                  <Field label="Serial No" value={formData.serialNumber} onChange={v => setFormData(p => ({ ...p, serialNumber: v }))} placeholder="e.g. F2LXXXXXXX" />
+                  {(deviceType === 'iPhone' || deviceType === 'Android') && (
                     <>
-                      <Field label="IMEI" value={formData.imei} onChange={v => setFormData(p => ({ ...p, imei: v }))} placeholder="15 Digit Number" />
                       <Field label="Storage" value={formData.storageCapacity} onChange={v => setFormData(p => ({ ...p, storageCapacity: v }))} placeholder="e.g. 256GB" />
                       <Field label="Battery Health" value={formData.batteryHealth?.toString()} onChange={v => setFormData(p => ({ ...p, batteryHealth: v ? parseInt(v) : undefined }))} type="number" />
                     </>
-                  ) : (
-                    <Field label="Serial No" value={formData.serialNumber} onChange={v => setFormData(p => ({ ...p, serialNumber: v }))} placeholder="e.g. AirPods Pro" />
                   )}
                   <Field label="Color" value={formData.color} onChange={v => setFormData(p => ({ ...p, color: v }))} />
                 </div>
@@ -396,16 +402,12 @@ export default function AddPhoneModal({
                   <p className="text-lg font-black">{formData.status}</p>
                 </div>
                 <div className="flex flex-wrap gap-2 justify-end">
-                  {(['In Stock', 'Personal Use', 'On Sale'] as const).map(s => (
+                  {OPEN_PHONE_STATUSES.map(s => (
                     <button
                       key={s}
                       onClick={() => setFormData(p => ({ ...p, status: s }))}
                       className={`px-3 py-2 rounded-xl text-[10px] font-black uppercase transition-all ${
-                        formData.status === s
-                          ? s === 'In Stock' ? 'bg-emerald-500 text-black'
-                          : s === 'Personal Use' ? 'bg-purple-500 text-white'
-                          : 'bg-amber-500 text-black'
-                          : 'bg-white/5 text-white/40'
+                        phoneStatusButtonClass(s, formData.status === s)
                       }`}
                     >
                       {s}

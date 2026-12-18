@@ -79,6 +79,17 @@ describe('firestore.rules phone allow-lists', () => {
     const body = rules.slice(start, rules.indexOf('allow delete', start));
     expect(body).toContain("incoming().createdAt == existing().createdAt");
   });
+
+  it('accepts exactly the same statuses as the Phone type', () => {
+    const typeStart = types.indexOf('export interface Phone {');
+    const typeEnd = types.indexOf('\n}', typeStart);
+    const body = types.slice(typeStart, typeEnd);
+    const statusLine = body.split('\n').find((line) => /^\s*status\??:/.test(line)) || '';
+    const typeStatuses = [...statusLine.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+    const ruleStatuses = listAfter(validation, 'data.status in [');
+    expect([...ruleStatuses].sort()).toEqual([...typeStatuses].sort());
+    expect(ruleStatuses).not.toContain('In Stock');
+  });
 });
 
 describe('firestore.rules part allow-lists', () => {

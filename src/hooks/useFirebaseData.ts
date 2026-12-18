@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { db, collection, onSnapshot, query, orderBy } from '../services/firebase';
+import { normalizePhoneStatus } from '../lib/status';
 import type { Phone, Expense, Part } from '../types';
 import type { User } from '../services/firebase';
 
@@ -46,10 +47,17 @@ export function useFirebaseData(currentUser: User | null) {
         phonesQuery,
         (snapshot) => {
           if (!active) return;
-          const data = snapshot.docs.map((doc) => ({
-            id: doc.id,
-            ...doc.data(),
-          })) as Phone[];
+          const data = snapshot.docs.map((doc) => {
+            const phone = {
+              id: doc.id,
+              ...doc.data(),
+            } as Phone;
+            // Documents saved before 'In Stock' was renamed read as 'On Sale'.
+            return {
+              ...phone,
+              status: normalizePhoneStatus(phone.status) ?? phone.status,
+            };
+          }) as Phone[];
           setPhones(data);
           markReady('phones');
         },

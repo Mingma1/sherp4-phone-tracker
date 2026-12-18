@@ -84,7 +84,7 @@ export interface StockSummary {
   oldestDays: number | null;
 }
 
-/** Summarise devices still held (In Stock, On Sale, Personal Use). */
+/** Summarise devices still held (On Sale, Personal Use, Need to Repair). */
 export function summarizeStock(
   phones: Phone[],
   expensesByPhoneId: Record<string, Expense[]>,

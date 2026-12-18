@@ -51,4 +51,32 @@ describe('backup', () => {
     const backup = createBackup([{ ...phone, sellDate: undefined }], []);
     expect(() => parseBackup(JSON.stringify(backup))).toThrow(/missing a sale price or sale date/);
   });
+
+  it('maps the legacy In Stock status to On Sale on restore', () => {
+    const legacy = {
+      ...phone,
+      status: 'In Stock',
+      sellPrice: undefined,
+      sellDate: undefined,
+    } as unknown as Phone;
+    const parsed = parseBackup(JSON.stringify(createBackup([legacy], [])));
+    expect(parsed.phones[0].status).toBe('On Sale');
+  });
+
+  it('restores AirPods that have a serial number instead of an IMEI', () => {
+    const airpods = {
+      ...phone,
+      deviceType: 'AirPods' as const,
+      model: 'AirPods Pro',
+      imei: undefined,
+      serialNumber: 'ABC123456789',
+      status: 'On Sale' as const,
+      sellPrice: undefined,
+      sellDate: undefined,
+    };
+    const parsed = parseBackup(JSON.stringify(createBackup([airpods], [])));
+    expect(parsed.phones[0].imei).toBeUndefined();
+    expect(parsed.phones[0].serialNumber).toBe('ABC123456789');
+    expect(parsed.phones[0].status).toBe('On Sale');
+  });
 });

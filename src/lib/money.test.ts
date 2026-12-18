@@ -18,7 +18,7 @@ function phone(partial: Partial<Phone>): Phone {
     imei: '123456789012345',
     buyPrice: 1000,
     buyDate: '2026-12-01',
-    status: 'In Stock',
+    status: 'On Sale',
     ...partial,
   };
 }
